@@ -1,6 +1,8 @@
 # Retell
 
-Read `BUILD_BRIEF.md` before any work and follow it. Decisions below refine or override the brief; newer entries win.
+Project spec: @BUILD_BRIEF.md. Read it first. If it conflicts with the decisions log below, the log wins.
+
+Within the decisions log, newer entries win over older ones.
 
 ## Git workflow
 
@@ -53,4 +55,5 @@ Read `BUILD_BRIEF.md` before any work and follow it. Decisions below refine or o
 16. **Git workflow adopted** (section above). Existing history kept as is: M0 script commit, then an M0 evidence/workflow commit on `main` tagged `m0`.
 17. **Dependencies approved:** `jinja2` (HTML templates) and `python-multipart` (form posts and audio uploads). Added to `requirements.txt` when first used.
 18. **Config defaults accepted** (in `config.py`): `MIN_DURATION_SEC=20`, `MIN_WORDS=30`, `FILLER_WORDS=um,uh,erm,mhm,hmm`, `TARGET_COVERAGE_PCT=80`, `TARGET_MAX_FILLERS_PER_MIN=4`, `TARGET_MIN_WPM=110`, `TARGET_MAX_WPM=170`, `LLM_MAX_RETRIES=3`, backoff 2s/4s/8s (`LLM_RETRY_BASE_DELAY_SEC=2`). How a "partial" verdict counts toward coverage: to be proposed in Milestone 6.
-19. **Open question (raised 2026-11-25):** the working copy of `BUILD_BRIEF.md` row 9 says "Code template + small LLM pass", which conflicts with decision 2. Decision 2 (template only) stands until the user decides.
+19. **Resolved: template-only stands; brief corrected.** (`BUILD_BRIEF.md` row 9 had said "Code template + small LLM pass", conflicting with decision 2. The corrected brief says template only and that the decisions log wins on conflicts.)
+20. **Virtual environment:** the project uses `.venv` (gitignored). README has the setup steps.
