@@ -2,6 +2,34 @@
 
 Read `BUILD_BRIEF.md` before any work and follow it. Decisions below refine or override the brief; newer entries win.
 
+## Git workflow
+
+**Branches**
+- `main`: stable, demo-ready checkpoints only. Every merge into main gets a tag (`m1`, `m2`, …, `baseline-v1`). Never commit directly to main.
+- `develop`: integration branch. All work merges here first.
+- `feature/m<N>-<short-name>`, branched from develop, one per milestone or smaller task.
+- `fix/<short-name>` for bug fixes, branched from develop.
+- `exp/exp<N>-<short-name>` for post-baseline experiments, branched from develop.
+
+**Commits**
+- Small, focused commits with conventional prefixes: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`, `exp:`.
+- Claude may commit on feature/fix/exp branches. Show the commit list at the end of each milestone.
+- Never commit `.env`, `data/`, `traces/`, recordings, or keys. Check `git status` before every commit.
+
+**Definition of done (before asking to merge)**
+1. `pytest` passes. Tests make no network calls (mock or use synthetic data; never call Deepgram or Gemini).
+2. The app starts and `/health` returns 200.
+3. Manual test steps are given for anything that needs a real API call or the browser.
+4. CLAUDE.md and the README are updated if anything changed.
+
+**Merging (only after the user says "approved")**
+- feature → develop: `git merge --no-ff`, then delete the branch.
+- develop → main: at approved milestone checkpoints, `--no-ff`, then tag.
+- Never force-push or rewrite history on develop or main.
+- Experiment branches merge into develop with the new flag defaulting to off, whether kept or not, so `baseline-v1` stays reproducible. Changing a default is its own approved commit.
+
+**Remote:** if a GitHub remote exists, push feature branches freely; push develop, main, and tags only after approved merges.
+
 ## Decisions log
 
 ### 2026-11-25
@@ -14,3 +42,12 @@ Read `BUILD_BRIEF.md` before any work and follow it. Decisions below refine or o
 7. **Git:** Repository initialized; Milestone 0 committed.
 8. **"you know":** Matched as a two-word sequence across Deepgram word tokens.
 9. **Dependencies approved:** `python-dotenv`, `uvicorn`.
+
+### 2026-11-25 (after Milestone 0 results; see `evidence/m0_notes.md`)
+10. **Decision 1 confirmed.** Deepgram has no filler field; `filler_words=true` is required (with it off, 0 of 5 um/uh appear). Fillers are counted in our code with the `FILLER_WORDS` list in config.
+11. **Known baseline weakness, not fixed now:** Deepgram undercounts um/uh (caught 2 of 5 clearly spoken fillers in the M0 test). Possible post-baseline experiments only.
+12. **delivery_metrics, overlapping timestamps:** a negative gap between consecutive words counts as 0.
+13. **delivery_metrics, edge silence:** silence before the first word and after the last word is not a pause and is not included in speaking time (speaking time = last word end - first word start).
+14. **delivery_metrics, WPM:** whether fillers count toward WPM is config `WPM_INCLUDES_FILLERS`, default false.
+15. **content_check:** spoken numbers (e.g., "twenty thirteen") must match digits in the article (e.g., "2013"). Handled in the content_check prompt.
+16. **Git workflow adopted** (section above). Existing history kept as is: M0 script commit, then an M0 evidence/workflow commit on `main` tagged `m0`.

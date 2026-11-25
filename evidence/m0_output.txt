@@ -1,0 +1,237 @@
+File: data\recordings\m0_test.m4a  (1189425 bytes, audio/mp4)
+Model: nova-3
+
+======================================================================
+RUN 1: filler_words=false
+======================================================================
+Audio duration (s): 46.528
+Word count:         91
+
+TRANSCRIPT:
+So this article was about why rereading doesn't really work. Basically, the author argues that, students reread because it feels productive. It's like a mirage. Looks like learning, but it isn't. And, like, the main evidence came from a big review in twenty thirteen that rated different study techniques. You know, practice testing and spacing came out on top. The author asks whether you know the material or just recognize it. So the solution is to test yourself a few days apart. I think that's, like, the main idea. You know?
+
+FIRST WORD OBJECT (raw, to see which fields Deepgram returns):
+{
+  "word": "so",
+  "start": 2.08,
+  "end": 2.3999999,
+  "confidence": 1.0,
+  "punctuated_word": "So"
+}
+
+WORD TIMESTAMPS:
+word                 start     end   conf
+so                    2.08    2.40   1.00
+this                  2.40    2.72   1.00
+article               2.72    3.12   1.00
+was                   3.12    3.44   1.00
+about                 3.44    3.68   1.00
+why                   3.68    4.00   1.00
+rereading             4.00    4.64   1.00
+doesn't               4.64    5.04   1.00
+really                5.04    5.20   1.00
+work                  5.20    5.84   1.00
+basically             6.32    6.88   1.00
+the                   6.88    6.96   1.00
+author                6.96    7.28   1.00
+argues                7.28    7.68   1.00
+that                  7.68    8.24   0.97
+students              8.72    9.12   1.00
+reread                9.12    9.76   1.00
+because               9.76   10.24   0.99
+it                   10.24   10.48   1.00
+feels                10.48   10.96   1.00
+productive           10.96   11.52   1.00
+it's                 14.55   14.88   0.94
+like                 14.88   15.12   0.99
+a                    15.12   15.28   1.00
+mirage               15.28   16.07   0.99
+looks                16.15   16.55   0.76
+like                 16.55   16.80   1.00
+learning             16.80   17.27   0.98
+but                  17.27   17.36   1.00
+it                   17.36   17.52   1.00
+isn't                17.52   18.15   0.99
+and                  18.47   18.80   0.90
+like                 18.80   19.04   1.00
+the                  19.04   19.20   1.00
+main                 19.20   19.52   1.00
+evidence             19.52   19.91   1.00
+came                 19.91   20.23   1.00
+from                 20.23   20.47   1.00
+a                    20.47   20.63   1.00
+big                  20.63   20.80   1.00
+review               20.80   21.11   1.00
+in                   21.11   21.36   0.99
+twenty               21.36   21.59   1.00
+thirteen             21.59   22.23   1.00
+that                 22.47   23.20   0.99
+rated                23.99   24.39   0.50
+different            24.39   25.04   1.00
+study                25.04   25.36   1.00
+techniques           25.36   26.15   0.97
+you                  26.39   26.63   1.00
+know                 26.63   27.11   0.94
+practice             27.11   27.68   1.00
+testing              27.68   28.07   0.99
+and                  28.07   28.31   0.92
+spacing              28.31   28.71   1.00
+came                 28.71   29.04   1.00
+out                  29.04   29.20   1.00
+on                   29.20   29.75   0.99
+top                  29.25   29.97   1.00
+the                  30.53   30.85   1.00
+author               30.85   31.17   1.00
+asks                 31.17   31.57   1.00
+whether              31.57   31.97   1.00
+you                  31.97   32.21   1.00
+know                 32.21   32.53   0.87
+the                  32.53   32.69   1.00
+material             32.69   33.09   1.00
+or                   33.09   33.33   1.00
+just                 33.33   33.57   1.00
+recognize            33.57   34.05   1.00
+it                   34.05   34.61   0.99
+so                   37.81   38.29   1.00
+the                  37.95   38.27   1.00
+solution             38.27   38.59   1.00
+is                   38.59   38.75   1.00
+to                   38.75   38.91   1.00
+test                 38.91   39.15   1.00
+yourself             39.15   39.95   1.00
+a                    40.35   40.59   0.74
+few                  40.59   40.83   1.00
+days                 40.83   40.99   1.00
+apart                40.99   41.71   1.00
+i                    42.43   42.75   0.99
+think                42.75   42.99   1.00
+that's               42.99   43.39   0.98
+like                 43.39   43.63   1.00
+the                  43.63   43.79   1.00
+main                 43.79   44.03   1.00
+idea                 44.03   44.51   0.99
+you                  44.51   44.67   1.00
+know                 44.67   44.83   1.00
+
+FILLER COUNTS: uh=0, um=0 (total=0)
+
+======================================================================
+RUN 2: filler_words=true
+======================================================================
+Audio duration (s): 46.528
+Word count:         93
+
+TRANSCRIPT:
+Um, so this article was about why rereading doesn't really work. Basically, the author argues that, uh, students reread because it feels productive. It's like a mirage. Looks like learning, but it isn't. And, like, the main evidence came from a big review in twenty thirteen that rated different study techniques. You know, practice testing and spacing came out on top. The author asks whether you know the material or just recognize it. So the solution is to test yourself a few days apart. I think that's, like, the main idea. You know?
+
+FIRST WORD OBJECT (raw, to see which fields Deepgram returns):
+{
+  "word": "um",
+  "start": 1.76,
+  "end": 2.08,
+  "confidence": 0.9248047,
+  "punctuated_word": "Um,"
+}
+
+WORD TIMESTAMPS:
+word                 start     end   conf
+um                    1.76    2.08   0.92
+so                    2.08    2.40   1.00
+this                  2.40    2.72   1.00
+article               2.72    3.12   1.00
+was                   3.12    3.44   1.00
+about                 3.44    3.68   1.00
+why                   3.68    4.00   1.00
+rereading             4.00    4.64   1.00
+doesn't               4.64    5.04   1.00
+really                5.04    5.20   1.00
+work                  5.20    5.84   1.00
+basically             6.32    6.88   1.00
+the                   6.88    6.96   1.00
+author                6.96    7.28   1.00
+argues                7.28    7.68   1.00
+that                  7.68    8.24   0.97
+uh                    8.24    8.72   1.00
+students              8.72    9.12   1.00
+reread                9.12    9.76   1.00
+because               9.76   10.24   0.99
+it                   10.24   10.48   1.00
+feels                10.48   10.96   1.00
+productive           10.96   11.52   1.00
+it's                 14.55   14.88   0.94
+like                 14.88   15.12   0.99
+a                    15.12   15.28   1.00
+mirage               15.28   16.07   0.99
+looks                16.15   16.55   0.76
+like                 16.55   16.80   1.00
+learning             16.80   17.27   0.98
+but                  17.27   17.36   1.00
+it                   17.36   17.52   1.00
+isn't                17.52   18.15   0.99
+and                  18.47   18.80   0.90
+like                 18.80   19.04   1.00
+the                  19.04   19.20   1.00
+main                 19.20   19.52   1.00
+evidence             19.52   19.91   1.00
+came                 19.91   20.23   1.00
+from                 20.23   20.47   1.00
+a                    20.47   20.63   1.00
+big                  20.63   20.80   1.00
+review               20.80   21.11   1.00
+in                   21.11   21.36   0.99
+twenty               21.36   21.59   1.00
+thirteen             21.59   22.23   1.00
+that                 22.47   23.20   0.99
+rated                23.99   24.39   0.50
+different            24.39   25.04   1.00
+study                25.04   25.36   1.00
+techniques           25.36   26.15   0.97
+you                  26.39   26.63   1.00
+know                 26.63   27.11   0.94
+practice             27.11   27.68   1.00
+testing              27.68   28.07   0.99
+and                  28.07   28.31   0.92
+spacing              28.31   28.71   1.00
+came                 28.71   29.04   1.00
+out                  29.04   29.20   1.00
+on                   29.20   29.75   0.99
+top                  29.25   29.97   1.00
+the                  30.53   30.85   1.00
+author               30.85   31.17   1.00
+asks                 31.17   31.57   1.00
+whether              31.57   31.97   1.00
+you                  31.97   32.21   1.00
+know                 32.21   32.53   0.87
+the                  32.53   32.69   1.00
+material             32.69   33.09   1.00
+or                   33.09   33.33   1.00
+just                 33.33   33.57   1.00
+recognize            33.57   34.05   1.00
+it                   34.05   34.61   0.99
+so                   37.81   38.29   1.00
+the                  37.95   38.27   1.00
+solution             38.27   38.59   1.00
+is                   38.59   38.75   1.00
+to                   38.75   38.91   1.00
+test                 38.91   39.15   1.00
+yourself             39.15   39.95   1.00
+a                    40.35   40.59   0.74
+few                  40.59   40.83   1.00
+days                 40.83   40.99   1.00
+apart                40.99   41.71   1.00
+i                    42.43   42.75   0.99
+think                42.75   42.99   1.00
+that's               42.99   43.39   0.98
+like                 43.39   43.63   1.00
+the                  43.63   43.79   1.00
+main                 43.79   44.03   1.00
+idea                 44.03   44.51   0.99
+you                  44.51   44.67   1.00
+know                 44.67   44.83   1.00
+
+FILLER COUNTS: uh=1, um=1 (total=2)
+
+======================================================================
+SUMMARY (um/uh tokens)
+  filler_words=false: 0
+  filler_words=true:  2
