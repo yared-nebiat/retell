@@ -1,0 +1,5 @@
+fastapi>=0.136
+uvicorn>=0.44
+python-dotenv>=1.2
+google-genai
+pytest
