@@ -1,6 +1,6 @@
 # Retell: Build Brief (for the builder assistant)
 
-Read this file before any work and follow it for the whole project. If something here conflicts with a request in chat, ask me before going ahead.
+Read this file before any work and follow it for the whole project. If something here conflicts with a request in chat, ask me before going ahead. **If this brief and the decisions log (at the end of CLAUDE.md) disagree, the decisions log wins.**
 
 ## Your role
 You **build** Retell. A **separate assistant in a separate chat evaluates it**, using test cases and labels you will never see. That separation is deliberate. **Don't ask for the test cases, don't look for them, and don't tune behavior to specific recordings or articles.** Build for the general problem described here.
@@ -46,7 +46,7 @@ Each stage is its own function in `pipeline/`. It takes explicit inputs, returns
 | 6 | `content_check` | LLM | transcript + key points + article → a verdict for each key point (`covered` / `partial` / `missed`), with the **transcript excerpt as evidence**; plus any claims that contradict the article, each with the transcript excerpt and the article passage |
 | 7 | `verify` | LLM (**feature flag**) | the stage 6 output + transcript + article → for each verdict: confirm, change, or remove, with a reason. A "missed" verdict must be truly absent from the transcript. A "wrong" flag must really contradict the article. Facts that are true but not in the article must **not** be marked wrong. |
 | 8 | `structure_feedback` | LLM | transcript + key points → a short note on organization (e.g., "lead with the main claim") |
-| 9 | `compose_feedback` | Code template only (no LLM) | all the above → the final feedback the student sees, in three sections: Content / Delivery / Structure. May only state what earlier stages produced. |
+| 9 | `compose_feedback` | **Code template only, no LLM** (decision 2) | all the above → the final feedback the student sees, in three sections: Content / Delivery / Structure. It may only state what earlier stages produced, so it can't undo verification. |
 | 10 | `schedule_next` | Deterministic code | attempt history → next due date and focus areas |
 
 ### Prompt injection
@@ -124,6 +124,34 @@ User accounts, importing from URLs or PDFs, notifications or email, a mobile app
 - I'll bring experiment requests in this format: *observation → hypothesis → requested change*. Implement **only** the requested change, behind a flag or as a new prompt version, and tell me exactly what changed and which files changed.
 - If a bug fix would change outputs, **tell me before applying it**, so I can decide whether the baseline needs to be re-run.
 - Commit each experiment change separately with a clear message (e.g., `exp2: add context-aware filler classifier behind FILLER_CLASSIFIER_ENABLED`).
+
+## Git workflow
+
+**Branches**
+- `main`: stable, demo-ready checkpoints only. Every merge into main gets a tag (`m1`, `m2`, …, `baseline-v1`). Never commit directly to main.
+- `develop`: integration branch. All work merges here first.
+- `feature/m<N>-<short-name>` (e.g., `feature/m2-add-reading`), branched from develop, one per milestone or smaller task.
+- `fix/<short-name>` for bug fixes, branched from develop.
+- `exp/exp<N>-<short-name>` for post-baseline experiments, branched from develop.
+
+**Commits**
+- Small, focused commits on the feature branch, with conventional prefixes: `feat:`, `fix:`, `test:`, `docs:`, `refactor:`, `chore:`, `exp:`.
+- You may commit on feature/fix/exp branches yourself. Show me the commit list at the end of each milestone.
+- Never commit `.env`, `data/`, `traces/`, recordings, or API keys. Run `git status` before every commit and check.
+
+**Before asking me to merge (definition of done)**
+1. `pytest` passes, with no network calls in tests (mock or use synthetic data; tests must never call Deepgram or Gemini).
+2. The app starts (`uvicorn app.main:app`) and `/health` returns 200.
+3. You've given me manual test steps for anything that needs a real API call or the browser.
+4. CLAUDE.md (decisions log) and the README are updated if anything changed.
+
+**Merging (only after I say "approved")**
+- feature → develop: `git merge --no-ff`, then delete the feature branch.
+- develop → main: at milestone checkpoints I approve, `git merge --no-ff`, then tag.
+- Never force-push, rewrite history on develop or main, or merge without my approval.
+- Experiment branches merge into develop **with the new flag defaulting to off**, whether the experiment is kept or not, so `baseline-v1` stays reproducible. Changing a default is its own separate, approved commit.
+
+**Remote:** if a GitHub remote is set up, push feature branches freely; push develop and main only after merges I've approved, and push tags too.
 
 ## Folder layout (suggested)
 ```
