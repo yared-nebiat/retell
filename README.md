@@ -6,12 +6,16 @@ Status: Milestone 1 (project skeleton). The CLI interface and known limitations 
 
 ## Setup
 
-Requires Python 3.11+.
+Requires Python 3.11+. Run these from the project root (Windows PowerShell):
 
 ```
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
 ```
+
+Activate the virtual environment (`.venv\Scripts\Activate.ps1`) in every new terminal before running the app, tests, or scripts. If PowerShell refuses to run the activation script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. The `.venv` folder is gitignored.
 
 Then edit `.env` and fill in `DEEPGRAM_API_KEY`, `GEMINI_API_KEY`, and `GEMINI_MODEL`.
 
