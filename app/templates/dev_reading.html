@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Dev: {{ reading.title }} · Retell{% endblock %}
+{% block content %}
+<p class="dev-banner">Developer view: students never see this page.</p>
+<h1>{{ reading.title }}</h1>
+<p class="muted">Reading {{ reading.id }} · <a href="/readings/{{ reading.id }}">student view</a></p>
+
+<h2>Key points <small>version <code>{{ reading.key_point_version }}</code></small></h2>
+{% if warnings %}
+<ul class="warnings">
+  {% for w in warnings %}<li>{{ w }}</li>{% endfor %}
+</ul>
+{% endif %}
+<table>
+  <tr><th>id</th><th>Key point</th><th>Supporting quote</th></tr>
+  {% for kp in key_points %}
+  <tr><td><code>{{ kp.id }}</code></td><td>{{ kp.text }}</td><td class="quote">{{ kp.quote }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Edit key points</h2>
+<p class="muted">Edit the JSON and save. Saving creates a new version; earlier versions (and attempts judged against them) are kept.</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+<form method="post" action="/dev/readings/{{ reading.id }}/key-points">
+  <textarea name="key_points_json" rows="22" class="code">{{ edit_text }}</textarea>
+  <button type="submit">Save as new version</button>
+</form>
+
+<h2>Key point versions</h2>
+<table>
+  <tr><th>Version</th><th>Source</th><th>Created (UTC)</th><th></th></tr>
+  {% for v in versions %}
+  <tr>
+    <td><code>{{ v.version_hash }}</code></td>
+    <td>{{ v.source }}</td>
+    <td>{{ v.created_at }}</td>
+    <td>{% if v.version_hash == reading.key_point_version %}current{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+
+<h2>Runs for this reading</h2>
+<p class="muted">The trace viewer comes in Milestone 5. Until then, each trace is in <code>traces/&lt;run id&gt;.json</code>.</p>
+<table>
+  <tr><th>Run id</th><th>Kind</th><th>Status</th><th>Created (UTC)</th></tr>
+  {% for t in traces %}
+  <tr><td><code>{{ t.run_id }}</code></td><td>{{ t.kind }}</td><td>{{ t.status }}</td><td>{{ t.created_at }}</td></tr>
+  {% endfor %}
+</table>
+{% endblock %}

@@ -1,0 +1,18 @@
+:root { color-scheme: light; }
+body { font-family: system-ui, sans-serif; margin: 0; color: #222; background: #fff; line-height: 1.5; }
+nav { display: flex; gap: 1.2rem; padding: 0.8rem 1.5rem; border-bottom: 1px solid #ddd; }
+nav a { color: inherit; text-decoration: none; }
+main { max-width: 60rem; padding: 1rem 1.5rem 3rem; }
+label { display: block; margin-bottom: 1rem; }
+input[type=text], textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.4rem; }
+textarea.code { font-family: ui-monospace, monospace; font-size: 0.9rem; }
+button { font: inherit; padding: 0.4rem 1rem; cursor: pointer; }
+table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
+th, td { text-align: left; vertical-align: top; padding: 0.35rem 0.5rem; border-bottom: 1px solid #eee; }
+.article { white-space: pre-wrap; background: #fafafa; padding: 1rem; border: 1px solid #eee; }
+.quote { font-style: italic; color: #555; }
+.muted, small { color: #777; }
+.error { color: #a00; background: #fee; padding: 0.5rem; border: 1px solid #fcc; }
+.warnings { color: #8a5a00; background: #fff8e5; padding: 0.5rem 0.5rem 0.5rem 2rem; border: 1px solid #f0dca0; }
+.dev-banner { background: #eef; padding: 0.4rem; border: 1px solid #ccf; }
+a.dev { color: #66a; font-size: 0.9rem; }

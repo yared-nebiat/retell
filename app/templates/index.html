@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Your readings</h1>
+
+{% if readings %}
+<table>
+  <tr><th>Title</th><th>Status</th><th>Added</th><th></th></tr>
+  {% for r in readings %}
+  <tr>
+    <td><a href="/readings/{{ r.id }}">{{ r.title }}</a></td>
+    <td>{{ r.status }}</td>
+    <td>{{ r.created_at[:10] }}</td>
+    <td><a class="dev" href="/dev/readings/{{ r.id }}">developer view</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p>No readings yet. <a href="/readings/new">Add one</a>.</p>
+{% endif %}
+{% endblock %}
