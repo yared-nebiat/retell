@@ -4,7 +4,21 @@
 <h1>{{ reading.title }}</h1>
 <p class="muted">Added {{ reading.created_at[:10] }} · <a class="dev" href="/dev/readings/{{ reading.id }}">developer view</a></p>
 
-<p><em>Recording your explanation comes in Milestone 3.</em></p>
+<p><a class="button" href="/readings/{{ reading.id }}/record">Explain it from memory →</a></p>
+
+{% if attempts %}
+<h2>Your attempts</h2>
+<table>
+  <tr><th>#</th><th>Result</th><th>When (UTC)</th></tr>
+  {% for a in attempts %}
+  <tr>
+    <td><a href="/attempts/{{ a.id }}">Attempt {{ a.attempt_number }}</a></td>
+    <td>{{ a.status }}</td>
+    <td>{{ a.created_at }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
 
 <h2>Article</h2>
 <div class="article">{{ reading.article_text }}</div>

@@ -6,25 +6,29 @@ Run from the project root:
 Pages:
     /                                  list of readings
     /readings/new                      paste-article form
-    /readings/{id}                     student view (article only, key points hidden)
+    /readings/{id}                     student view (article only, key points hidden) + past attempts
+    /readings/{id}/record              record (or upload) an explanation; runs the pipeline
+    /attempts/{id}                     feedback for one attempt
     /dev/readings/{id}                 developer view (key points, versions, edit form, traces)
     /health                            health check
 """
 
+import hashlib
 import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Form, HTTPException, Request
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
 import db
-from config import load_config, project_path
+from config import PROJECT_ROOT, load_config, project_path
 from pipeline import tracing
 from pipeline.extract_key_points import extract_key_points
 from pipeline.key_points import check_key_points, hash_key_points, normalize_key_points
+from pipeline.orchestrator import run_pipeline
 
 APP_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=APP_DIR / "templates")
@@ -133,7 +137,86 @@ def student_reading(request: Request, reading_id: int):
     cfg = load_config()
     with db.session(db_path(cfg)) as conn:
         reading = get_reading_or_404(conn, reading_id)
-    return templates.TemplateResponse(request, "reading.html", {"reading": reading})
+        attempts = db.list_attempts(conn, reading_id)
+    return templates.TemplateResponse(request, "reading.html",
+                                      {"reading": reading, "attempts": attempts})
+
+
+@app.get("/readings/{reading_id}/record")
+def record_page(request: Request, reading_id: int):
+    """The recording page. The article is not shown: the student explains from memory."""
+    cfg = load_config()
+    with db.session(db_path(cfg)) as conn:
+        reading = get_reading_or_404(conn, reading_id)
+    return templates.TemplateResponse(request, "record.html", {"reading": reading})
+
+
+def save_recording(cfg, audio_bytes, filename):
+    """Save the audio under data/recordings, named by its content hash. Returns (path, sha256)."""
+    sha256 = hashlib.sha256(audio_bytes).hexdigest()
+    suffix = Path(filename or "").suffix.lower() or ".audio"
+    folder = project_path(cfg.RECORDINGS_DIR)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"{sha256[:16]}{suffix}"
+    if not path.exists():
+        path.write_bytes(audio_bytes)
+    try:
+        return str(path.relative_to(PROJECT_ROOT)), sha256
+    except ValueError:  # recordings folder outside the project (e.g. in tests)
+        return str(path), sha256
+
+
+@app.post("/readings/{reading_id}/attempts")
+def submit_attempt(reading_id: int, audio: UploadFile = File(...)):
+    """Receive a recording, run the pipeline (stages 2-9), and store the attempt.
+
+    Returns JSON {"url": ..., "status": ...}; the page then opens the feedback.
+    Every submission is stored as an attempt, whatever its status.
+    """
+    cfg = load_config()
+    audio_bytes = audio.file.read()
+    if not audio_bytes:
+        return JSONResponse(status_code=400, content={"error": "The recording is empty."})
+    # Browsers send e.g. "audio/webm;codecs=opus"; Deepgram only needs "audio/webm".
+    content_type = (audio.content_type or "application/octet-stream").split(";")[0].strip()
+
+    with db.session(db_path(cfg)) as conn:
+        reading = get_reading_or_404(conn, reading_id)
+        key_points = db.get_key_points(conn, reading_id, reading["key_point_version"])
+        attempt_number = db.next_attempt_number(conn, reading_id)
+
+    audio_path, audio_sha256 = save_recording(cfg, audio_bytes, audio.filename)
+    result = run_pipeline(
+        cfg,
+        article_text=reading["article_text"],
+        key_points=key_points,
+        key_point_version=reading["key_point_version"],
+        audio_bytes=audio_bytes,
+        audio_content_type=content_type,
+        reading_id=reading_id,
+        attempt_number=attempt_number,
+        audio={"path": audio_path, "sha256": audio_sha256, "bytes": len(audio_bytes),
+               "content_type": content_type, "filename": audio.filename},
+    )
+
+    with db.session(db_path(cfg)) as conn:
+        attempt_id = db.create_attempt(conn, reading_id, attempt_number, result,
+                                       audio_path, audio_sha256)
+    return {"url": f"/attempts/{attempt_id}", "status": result["status"]}
+
+
+@app.get("/attempts/{attempt_id}")
+def attempt_page(request: Request, attempt_id: int):
+    """Feedback for one attempt (or the reason there is none)."""
+    cfg = load_config()
+    with db.session(db_path(cfg)) as conn:
+        attempt = db.get_attempt(conn, attempt_id)
+        if attempt is None:
+            raise HTTPException(status_code=404, detail=f"Attempt {attempt_id} not found")
+        reading = get_reading_or_404(conn, attempt["reading_id"])
+    result = json.loads(attempt["result_json"])
+    return templates.TemplateResponse(request, "attempt.html",
+                                      {"attempt": attempt, "reading": reading, "result": result})
 
 
 # --- Developer pages --------------------------------------------------------
