@@ -57,3 +57,13 @@ Within the decisions log, newer entries win over older ones.
 18. **Config defaults accepted** (in `config.py`): `MIN_DURATION_SEC=20`, `MIN_WORDS=30`, `FILLER_WORDS=um,uh,erm,mhm,hmm`, `TARGET_COVERAGE_PCT=80`, `TARGET_MAX_FILLERS_PER_MIN=4`, `TARGET_MIN_WPM=110`, `TARGET_MAX_WPM=170`, `LLM_MAX_RETRIES=3`, backoff 2s/4s/8s (`LLM_RETRY_BASE_DELAY_SEC=2`). How a "partial" verdict counts toward coverage: to be proposed in Milestone 6.
 19. **Resolved: template-only stands; brief corrected.** (`BUILD_BRIEF.md` row 9 had said "Code template + small LLM pass", conflicting with decision 2. The corrected brief says template only and that the decisions log wins on conflicts.)
 20. **Virtual environment:** the project uses `.venv` (gitignored). README has the setup steps.
+
+### 2026-11-25 (Milestone 2: builder choices, open to review)
+21. **Key point format** (used by Gemini output after cleanup, the edit form, and key point JSON files): `[{"id": "kp1", "text": "...", "quote": "..."}]`, optionally wrapped as `{"key_points": [...]}`. Missing ids are filled by position.
+22. **Key point version id** = first 12 hex characters of the SHA-256 of the canonical JSON. Saving identical key points again reuses the existing version.
+23. **Key point warnings** (shown in the developer view and recorded in the trace; they don't block saving): the count isn't 5–7, or a quote isn't found word for word in the article (ignoring case, whitespace, and curly quotes).
+24. **Key point extraction writes a trace** (`kind: "extract_key_points"`), including when it fails. A failed extraction saves no reading; the form is shown again with the error and the pasted text.
+25. **One retry loop:** the Gemini SDK's own retries are turned off (`HttpRetryOptions(attempts=1)`), so every retry happens in `pipeline/llm.py` and is recorded. Retried: HTTP 429/500/502/503/504 and network errors. Not retried: other 4xx errors and invalid JSON.
+26. **`google-genai` pinned to 3.x**: `pipeline/llm.py` uses 3.x details (`httpx2` network errors, `HttpRetryOptions`).
+27. **Delimiters:** `<<<` and `>>>` are removed from any data inserted into a prompt, and placeholders are filled in one pass, so data can't close its own delimiter or pull in other data.
+28. **Run ids** look like `20261125-142233-a1b2c3`. The trace's `git_commit` gets a `-dirty` suffix when tracked files have uncommitted changes.
