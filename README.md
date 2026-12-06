@@ -2,7 +2,7 @@
 
 A study tool: paste an article, explain it out loud from memory a day later, and get feedback on content (key points covered, missed, or contradicted) and delivery (fillers, pace, pauses, structure). See `BUILD_BRIEF.md` for the full design and `CLAUDE.md` for the decisions log.
 
-Status: Milestone 1 (project skeleton). The CLI interface and known limitations will be documented here in Milestone 8.
+Status: Milestone 2 (add a reading). The CLI interface and known limitations will be documented here in Milestone 8.
 
 ## Setup
 
@@ -35,7 +35,19 @@ Booleans accept `true/false`, `1/0`, `yes/no`, `on/off`. Lists such as `FILLER_W
 uvicorn app.main:app --reload
 ```
 
-Then open http://127.0.0.1:8000/health. On first start the app creates `data/retell.db`.
+Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db`.
+
+| Page | What it's for |
+|---|---|
+| `/` | List of readings |
+| `/readings/new` | Paste an article. Gemini extracts 5–7 key points (stage 1), then the reading is saved |
+| `/readings/{id}` | Student view: the article. Key points are hidden |
+| `/dev/readings/{id}` | Developer view: key points, warnings, the JSON edit form, key point versions, and runs (traces) |
+| `/health` | Health check (JSON) |
+
+**Key points** are frozen once extracted. Editing them on the developer view saves a new version, identified by a 12-character hash of the key points. Earlier versions are never changed. The developer view warns (without blocking) if there aren't 5–7 points or a quote doesn't appear word for word in the article.
+
+**Traces:** every key point extraction writes a trace to `traces/<run_id>.json` and the `traces` table, including failed ones. A trace records the config, the git commit, the prompt version, the exact prompt, Gemini's raw output, retries, and errors.
 
 ## Tests
 
@@ -43,7 +55,7 @@ Then open http://127.0.0.1:8000/health. On first start the app creates `data/ret
 python -m pytest
 ```
 
-Tests use synthetic data and a temporary database, and never call Deepgram or Gemini.
+Tests use synthetic data and a temporary database, and never call Deepgram or Gemini. The real Gemini call is blocked in every test; tests that need LLM output use a scripted fake (see `tests/conftest.py`).
 
 ## Scripts
 

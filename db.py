@@ -7,7 +7,10 @@ Tables:
   traces              one JSON trace per pipeline run (web app or CLI)
 """
 
+import json
 import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
 from pathlib import Path
 
 SCHEMA = """
@@ -78,3 +81,85 @@ def init_db(db_path):
         conn.commit()
     finally:
         conn.close()
+
+
+@contextmanager
+def session(db_path):
+    """Open a connection, commit if the block succeeds, and always close it.
+
+    Usage:  with db.session(path) as conn: conn.execute(...)
+    If the block raises, nothing is committed.
+    """
+    conn = connect(db_path)
+    try:
+        yield conn
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+# --- Readings ---------------------------------------------------------------
+
+def create_reading(conn, title, article_text):
+    """Insert a reading and return its id. Key points are added separately."""
+    cursor = conn.execute(
+        "INSERT INTO readings (title, article_text, created_at) VALUES (?, ?, ?)",
+        (title, article_text, now()),
+    )
+    return cursor.lastrowid
+
+
+def get_reading(conn, reading_id):
+    return conn.execute("SELECT * FROM readings WHERE id = ?", (reading_id,)).fetchone()
+
+
+def list_readings(conn):
+    return conn.execute("SELECT * FROM readings ORDER BY id DESC").fetchall()
+
+
+# --- Key point versions -----------------------------------------------------
+
+def save_key_point_version(conn, reading_id, key_points, version_hash, source):
+    """Store a key point version (if new) and make it the reading's current version.
+
+    Versions are never changed or deleted, so old attempts keep pointing at the
+    exact key points they were judged against. Saving identical key points again
+    just makes that existing version current.
+    """
+    conn.execute(
+        "INSERT OR IGNORE INTO key_point_versions"
+        " (reading_id, version_hash, key_points_json, source, created_at) VALUES (?, ?, ?, ?, ?)",
+        (reading_id, version_hash, json.dumps(key_points, ensure_ascii=False), source, now()),
+    )
+    conn.execute("UPDATE readings SET key_point_version = ? WHERE id = ?", (version_hash, reading_id))
+
+
+def get_key_points(conn, reading_id, version_hash):
+    """The key point list for one version, or None if it doesn't exist."""
+    row = conn.execute(
+        "SELECT key_points_json FROM key_point_versions WHERE reading_id = ? AND version_hash = ?",
+        (reading_id, version_hash),
+    ).fetchone()
+    return json.loads(row["key_points_json"]) if row else None
+
+
+def list_key_point_versions(conn, reading_id):
+    return conn.execute(
+        "SELECT version_hash, source, created_at FROM key_point_versions"
+        " WHERE reading_id = ? ORDER BY id DESC",
+        (reading_id,),
+    ).fetchall()
+
+
+# --- Traces -----------------------------------------------------------------
+
+def list_traces_for_reading(conn, reading_id):
+    return conn.execute(
+        "SELECT run_id, created_at, status, json_extract(trace_json, '$.kind') AS kind"
+        " FROM traces WHERE reading_id = ? ORDER BY created_at DESC",
+        (reading_id,),
+    ).fetchall()

@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Add a reading · Retell{% endblock %}
+{% block content %}
+<h1>Add a reading</h1>
+<p>Paste the article you've read. Come back tomorrow to explain it from memory.</p>
+
+{% if error %}
+<p class="error">{{ error }}{% if run_id %} (trace: <code>{{ run_id }}</code>){% endif %}</p>
+{% endif %}
+
+<form method="post" action="/readings" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Reading the article…';">
+  <label>Title<br>
+    <input type="text" name="title" value="{{ title or '' }}" required>
+  </label>
+  <label>Article text<br>
+    <textarea name="article" rows="20" required>{{ article or '' }}</textarea>
+  </label>
+  <button type="submit">Add reading</button>
+</form>
+{% endblock %}
