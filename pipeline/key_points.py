@@ -10,7 +10,8 @@ edit form, and key point JSON files. A file may also wrap the list as
 
 import hashlib
 import json
-import re
+
+from pipeline.text import loosely_contains
 
 MIN_KEY_POINTS = 5
 MAX_KEY_POINTS = 7
@@ -48,27 +49,19 @@ def hash_key_points(key_points):
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
 
 
-def _simplify(text):
-    """Lowercase, straighten curly quotes, and collapse whitespace, for loose matching."""
-    text = text.lower()
-    for curly, straight in (("‘", "'"), ("’", "'"), ("“", '"'), ("”", '"')):
-        text = text.replace(curly, straight)
-    return re.sub(r"\s+", " ", text).strip()
-
-
 def check_key_points(key_points, article_text):
     """Return warnings (strings) about key points; an empty list means no problems.
 
-    Checks the count (5-7) and that each quote really appears in the article.
+    Checks the count (5-7) and that each quote really appears in the article
+    (ignoring case, punctuation, quote style, and whitespace).
     Warnings are shown to the developer and recorded in traces; they don't block saving.
     """
     warnings = []
     if not MIN_KEY_POINTS <= len(key_points) <= MAX_KEY_POINTS:
         warnings.append(f"Expected {MIN_KEY_POINTS}-{MAX_KEY_POINTS} key points, got {len(key_points)}.")
-    article = _simplify(article_text)
     for kp in key_points:
         if not kp["quote"]:
             warnings.append(f"{kp['id']}: no supporting quote.")
-        elif _simplify(kp["quote"]) not in article:
+        elif not loosely_contains(article_text, kp["quote"]):
             warnings.append(f"{kp['id']}: quote not found word for word in the article.")
     return warnings
