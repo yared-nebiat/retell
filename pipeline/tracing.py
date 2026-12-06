@@ -57,7 +57,9 @@ def save_trace(cfg, trace):
     trace_json = json.dumps(trace, indent=2, ensure_ascii=False)
     (traces_dir / f"{trace['run_id']}.json").write_text(trace_json, encoding="utf-8")
 
-    with db.session(project_path(cfg.DB_PATH)) as conn:
+    db_file = project_path(cfg.DB_PATH)
+    db.init_db(db_file)  # creates the tables if needed (e.g. a CLI run before the app ever started)
+    with db.session(db_file) as conn:
         conn.execute(
             "INSERT INTO traces (run_id, created_at, reading_id, attempt_number, tag, status, trace_json)"
             " VALUES (?, ?, ?, ?, ?, ?, ?)",
