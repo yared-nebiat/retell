@@ -67,3 +67,17 @@ Within the decisions log, newer entries win over older ones.
 26. **`google-genai` pinned to 3.x**: `pipeline/llm.py` uses 3.x details (`httpx2` network errors, `HttpRetryOptions`).
 27. **Delimiters:** `<<<` and `>>>` are removed from any data inserted into a prompt, and placeholders are filled in one pass, so data can't close its own delimiter or pull in other data.
 28. **Run ids** look like `20261125-142233-a1b2c3`. The trace's `git_commit` gets a `-dirty` suffix when tracked files have uncommitted changes.
+
+### 2026-12-06 (Milestone 3: builder choices, open to review)
+31. **Stage 3 is two trace records:** `guard_checks` (code: duration and non-filler word count) and `guard_topic` (LLM, prompt `guard_topic_v1`), which runs only if the code checks pass. `guard_topic` answers false only when the transcript is clearly about something else; a poor or partly wrong explanation is still on topic.
+32. **Stage order as in the brief:** delivery_metrics (4) runs before classify_fillers (5). Open question for Milestone 4: once the classifier is real, delivery metrics should probably use its result (run 5 before 4, or recount after 5).
+33. **Stubs:** classify_fillers, verify, and structure_feedback live in `pipeline/stubs.py` until Milestone 4; they pass data through and write a `skipped` trace record, so every trace lists all stages in order.
+34. **Content check validation:** a missing verdict or a verdict outside covered/partial/missed is an error (status `error`). Unknown/duplicate key point ids, missing evidence, and excerpts not found in the transcript or article are warnings in the trace. The key points sent to the prompt include their supporting quotes.
+35. **Loose text matching** (`pipeline/text.py`) ignores case, punctuation, quote style, and whitespace. It's used for key point quotes (slightly more lenient than in M2: punctuation no longer matters) and content check excerpts.
+36. **Recording page:** the article is not shown while recording; a file upload is offered as an alternative to the microphone. The upload is processed synchronously (the page waits up to a minute).
+37. **Every submission is an attempt** with the next attempt number, whatever its status. Recordings are saved as `data/recordings/<first 16 hex of sha256><ext>`; the hash is stored for duplicate handling in Milestone 7.
+38. **Result shape** (stored in `attempts.result_json`, the trace's `result`, and later the CLI's result.json): `run_id, status, message, reading_id, attempt_number, tag, key_point_version, transcript, key_point_verdicts, wrong_claims, delivery_metrics, structure_note, feedback, feedback_text, config, models, prompt_versions, git_commit, transcription_cache_used`.
+39. **Unexpected exceptions** inside the pipeline are caught, recorded with a traceback in the trace (`error`), and shown as status `error`; they are never silent.
+40. **`save_trace` creates the tables if needed**, so the pipeline can run (e.g. from the CLI) before the web app has ever started.
+41. **No Deepgram retries** for now; a failed call ends the run with status `error`. Revisit in Milestone 7 if needed.
+
