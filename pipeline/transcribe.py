@@ -66,18 +66,21 @@ def parse_deepgram_response(response, filler_words):
     """Pull the transcript, audio duration, and words out of a Deepgram response."""
     alternative = response["results"]["channels"][0]["alternatives"][0]
     fillers = {normalize_word(f) for f in filler_words}
-    words = [
-        {
+    words = []
+    for w in alternative.get("words", []):
+        is_filler = normalize_word(w["word"]) in fillers
+        words.append({
             "word": w["word"],
             "punctuated_word": w.get("punctuated_word", w["word"]),
             "start": w["start"],
             "end": w["end"],
             "confidence": w["confidence"],
-            "is_filler": normalize_word(w["word"]) in fillers,
-            "filler_source": "word_list" if normalize_word(w["word"]) in fillers else None,
-        }
-        for w in alternative.get("words", [])
-    ]
+            # Filler labels (stage 5 may change them):
+            "is_filler": is_filler,
+            "filler_source": "word_list" if is_filler else None,      # or "classifier"
+            "filler_phrase": normalize_word(w["word"]) if is_filler else None,
+            "filler_continues": False,  # True on the 2nd word of a two-word filler ("you know")
+        })
     return {
         "transcript": alternative.get("transcript", ""),
         "duration_sec": response.get("metadata", {}).get("duration"),

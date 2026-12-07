@@ -1,4 +1,4 @@
-"""End-to-end tests for Milestone 3: orchestrator and recording/feedback pages (fakes only)."""
+"""End-to-end tests (Milestones 3-4): orchestrator and recording/feedback pages (fakes only)."""
 
 import json
 
@@ -26,6 +26,12 @@ CONTENT = {"verdicts": [
     {"key_point_id": "kp2", "verdict": "partial", "evidence": "a big review in twenty thirteen",
      "explanation": "Rated techniques is vague."},
 ], "wrong_claims": []}
+VERIFY_OK = {"key_point_checks": [
+    {"key_point_id": "kp1", "action": "confirm", "reason": "Clearly stated."},
+    {"key_point_id": "kp2", "action": "confirm", "reason": "The rating part is vague."},
+], "wrong_claim_checks": []}
+STRUCTURE = {"note": "You opened with the main idea and ended with a takeaway."}
+ALL_OK = [TOPIC_OK, CONTENT, VERIFY_OK, STRUCTURE]
 
 
 def run(cfg=None, audio=b"audio"):
@@ -42,7 +48,7 @@ def read_trace(app_env, run_id):
 
 def test_full_run_gives_feedback_and_complete_trace(app_env, fake_deepgram, fake_gemini):
     fake_deepgram(deepgram_response(spoken(SPEECH)))
-    fake_gemini([TOPIC_OK, CONTENT])
+    fake_gemini(ALL_OK)
     result = run()
 
     assert result["status"] == "feedback"
@@ -52,7 +58,10 @@ def test_full_run_gives_feedback_and_complete_trace(app_env, fake_deepgram, fake
     assert result["feedback_text"].startswith("CONTENT\nYou covered 1 of 2 key points")
     assert result["tag"] == "test/m3"
     assert result["key_point_version"] == "abc123"
-    assert result["prompt_versions"] == {"guard_topic": "guard_topic_v1", "content_check": "content_check_v1"}
+    assert result["prompt_versions"] == {"guard_topic": "guard_topic_v1", "content_check": "content_check_v1",
+                                         "verify": "verify_v1", "structure_feedback": "structure_feedback_v1"}
+    assert result["structure_note"] == STRUCTURE["note"]
+    assert result["feedback_text"].endswith("STRUCTURE\n" + STRUCTURE["note"])
     assert set(result) >= {"run_id", "status", "key_point_verdicts", "wrong_claims", "delivery_metrics",
                            "structure_note", "feedback_text", "config", "prompt_versions", "git_commit"}
 
@@ -64,7 +73,8 @@ def test_full_run_gives_feedback_and_complete_trace(app_env, fake_deepgram, fake
     classify = trace["stages"][3]["parsed_output"]
     assert classify["method"] == "word_list"
     assert [f["source"] for f in classify["fillers"]] == ["word_list", "word_list"]
-    assert trace["stages"][6]["skipped"] is True                       # verify is still a stub
+    assert trace["stages"][6]["parsed_output"]["changes"] == []        # verify confirmed everything
+    assert trace["duration_sec"] >= 0 and "started" not in trace
     assert trace["transcription_cache_used"] is False
     assert "DEEPGRAM_API_KEY" not in trace["config"]
 
@@ -106,6 +116,50 @@ def test_llm_failure_in_content_check_is_error(app_env, fake_deepgram, fake_gemi
     assert result["feedback_text"] is None
 
 
+@pytest.mark.parametrize("responses, message", [
+    ([TOPIC_OK, CONTENT, "not json"], "verification step failed"),
+    ([TOPIC_OK, CONTENT, VERIFY_OK, "not json"], "structure feedback failed"),
+])
+def test_llm_failure_in_later_stages_is_error(app_env, fake_deepgram, fake_gemini, responses, message):
+    fake_deepgram(deepgram_response(spoken(SPEECH)))
+    fake_gemini(responses)
+    result = run()
+    assert result["status"] == "error" and message in result["message"]
+    assert result["feedback_text"] is None
+
+
+def test_verification_off_skips_the_call(app_env, fake_deepgram, fake_gemini):
+    fake_deepgram(deepgram_response(spoken(SPEECH)))
+    fake_gemini([TOPIC_OK, CONTENT, STRUCTURE])
+    result = run(load_config({"VERIFICATION_ENABLED": "false"}))
+    assert result["status"] == "feedback"
+    assert "verify" not in result["prompt_versions"]
+    trace = read_trace(app_env, result["run_id"])
+    assert trace["stages"][6] == {"stage": "verify", "skipped": True, "reason": "VERIFICATION_ENABLED is false",
+                                  "error": None, "duration_sec": 0.0}
+
+
+def test_classifier_on_relabels_and_metrics_count_its_fillers(app_env, fake_deepgram, fake_gemini):
+    fake_deepgram(deepgram_response(spoken(SPEECH)))
+    # SPEECH has one candidate: "so" (second word). The classifier calls it a filler.
+    fake_gemini([TOPIC_OK, {"decisions": [{"id": 1, "is_filler": True, "reason": "Verbal tic."}]},
+                 CONTENT, VERIFY_OK, STRUCTURE])
+    result = run(load_config({"FILLER_CLASSIFIER_ENABLED": "true"}))
+    assert result["status"] == "feedback"
+    assert result["prompt_versions"]["classify_fillers"] == "classify_fillers_v1"
+    metrics = result["delivery_metrics"]
+    assert metrics["filler_counts_by_word"] == {"um": 1, "so": 1, "uh": 1}
+    assert [f["source"] for f in metrics["fillers"]] == ["word_list", "classifier", "word_list"]
+    assert '"so" when used as fillers' in result["feedback_text"]
+
+
+def test_classifier_failure_is_error(app_env, fake_deepgram, fake_gemini):
+    fake_deepgram(deepgram_response(spoken(SPEECH)))
+    fake_gemini([TOPIC_OK, "not json"])
+    result = run(load_config({"FILLER_CLASSIFIER_ENABLED": "true"}))
+    assert result["status"] == "error" and "filler classifier failed" in result["message"]
+
+
 def test_unexpected_bug_is_recorded_not_raised(app_env, fake_deepgram, fake_gemini, monkeypatch):
     fake_deepgram(deepgram_response(spoken(SPEECH)))
     fake_gemini([TOPIC_OK])
@@ -134,7 +188,7 @@ def test_record_page_hides_article(client):
 
 def test_upload_runs_pipeline_and_shows_feedback(client, app_env, fake_deepgram, fake_gemini):
     fake_deepgram(deepgram_response(spoken(SPEECH)))
-    fake_gemini([TOPIC_OK, CONTENT])
+    fake_gemini(ALL_OK)
     response = client.post("/readings/1/attempts",
                            files={"audio": ("recording.webm", b"fake-audio", "audio/webm;codecs=opus")})
     assert response.status_code == 200

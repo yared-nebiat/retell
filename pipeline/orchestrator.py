@@ -17,9 +17,15 @@ Each run ends with one of these statuses:
     error        an API call failed or something unexpected went wrong
 
 Feedback is only produced after a successful transcript. The trace is saved
-for every run, whatever the status.
+for every run, whatever the status. A failed call in any LLM stage (topic,
+classifier, content, verify, structure) ends the run with status error: no
+feedback is shown with a stage silently missing.
+
+Optional stages: classify_fillers uses the LLM only when FILLER_CLASSIFIER_ENABLED
+is true; verify is skipped when VERIFICATION_ENABLED is false.
 """
 
+import time
 import traceback
 
 from pipeline import tracing
@@ -28,8 +34,9 @@ from pipeline.compose_feedback import compose_feedback
 from pipeline.content_check import content_check
 from pipeline.delivery_metrics import delivery_metrics
 from pipeline.guard_checks import check_length, check_topic
-from pipeline.stubs import structure_feedback, verify
+from pipeline.structure_feedback import structure_feedback
 from pipeline.transcribe import transcribe
+from pipeline.verify import verify
 
 
 def run_pipeline(cfg, *, article_text, key_points, key_point_version, audio_bytes,
@@ -39,14 +46,26 @@ def run_pipeline(cfg, *, article_text, key_points, key_point_version, audio_byte
     trace["attempt_number"] = attempt_number
     trace["key_point_version"] = key_point_version
     trace["audio"] = audio or {"bytes": len(audio_bytes)}
-    trace["prompt_versions"] = {"guard_topic": cfg.PROMPT_GUARD_TOPIC,
-                                "content_check": cfg.PROMPT_CONTENT_CHECK}
+    trace["prompt_versions"] = prompt_versions(cfg)
     trace["transcription_cache_used"] = False
+    trace["started"] = time.monotonic()
     try:
         return _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type)
     except Exception as err:  # a bug, not an API failure: still record it and tell the user
         trace["error"] = traceback.format_exc()
         return finish(cfg, trace, "error", f"Something went wrong while processing the recording ({err}).")
+
+
+def prompt_versions(cfg):
+    """The prompt version of every LLM stage this configuration runs."""
+    versions = {"guard_topic": cfg.PROMPT_GUARD_TOPIC}
+    if cfg.FILLER_CLASSIFIER_ENABLED:
+        versions["classify_fillers"] = cfg.PROMPT_CLASSIFY_FILLERS
+    versions["content_check"] = cfg.PROMPT_CONTENT_CHECK
+    if cfg.VERIFICATION_ENABLED:
+        versions["verify"] = cfg.PROMPT_VERIFY
+    versions["structure_feedback"] = cfg.PROMPT_STRUCTURE_FEEDBACK
+    return versions
 
 
 def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type):
@@ -72,8 +91,12 @@ def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content
                       f"This explanation doesn't seem to be about this article. {reason}",
                       transcript=transcript)
 
-    transcript, stage = classify_fillers(transcript, cfg)
+    labeled, stage = classify_fillers(transcript, cfg)
     stages.append(stage)
+    if labeled is None:
+        return finish(cfg, trace, "error", f"The filler classifier failed: {stage['error']}",
+                      transcript=transcript)
+    transcript = labeled
 
     delivery, stage = delivery_metrics(transcript["words"], cfg)
     stages.append(stage)
@@ -84,11 +107,18 @@ def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content
         return finish(cfg, trace, "error", f"The content check failed: {stage['error']}",
                       transcript=transcript, delivery=delivery)
 
-    content, stage = verify(content, transcript["transcript"], article_text, cfg)
+    verified, stage = verify(content, transcript["transcript"], key_points, article_text, cfg)
     stages.append(stage)
+    if verified is None:
+        return finish(cfg, trace, "error", f"The verification step failed: {stage['error']}",
+                      transcript=transcript, delivery=delivery)
+    content = verified
 
     structure_note, stage = structure_feedback(transcript["transcript"], key_points, cfg)
     stages.append(stage)
+    if structure_note is None:
+        return finish(cfg, trace, "error", f"The structure feedback failed: {stage['error']}",
+                      transcript=transcript, delivery=delivery)
 
     feedback, stage = compose_feedback(content, delivery, structure_note, cfg)
     stages.append(stage)
@@ -123,5 +153,6 @@ def finish(cfg, trace, status, message, transcript=None, content=None, delivery=
     }
     trace["status"] = status
     trace["result"] = result
+    trace["duration_sec"] = round(time.monotonic() - trace.pop("started"), 2)
     tracing.save_trace(cfg, trace)
     return result

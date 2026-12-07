@@ -1,10 +1,15 @@
-"""M3 real smoke test: m0 recording vs. matching article, scratch DB. 4 real API calls."""
+"""M3 real smoke test: m0 recording vs. matching article, scratch DB. 4 real API calls.
+
+At the end it calls scripts/export_evidence.py, which copies the traces to
+evidence/traces/ and writes evidence/m3_smoke_test.md (or a run-id-named file if that exists).
+"""
 import json, sys
 from pathlib import Path
 from fastapi.testclient import TestClient
 from app.main import app
 import db
 from config import load_config, project_path
+from scripts.export_evidence import export, unused_path
 
 article = Path("data/m0_matching_article.txt").read_text(encoding="utf-8")
 title, body = article.split("\n", 1)
@@ -43,3 +48,8 @@ for v in res["key_point_verdicts"]:
     print(f"  {v['key_point_id']} {v['verdict']:<8} evidence={v['evidence']!r}  ({v['explanation']})")
 print("WRONG CLAIMS:", res["wrong_claims"])
 print("\nFEEDBACK TEXT:\n" + (res["feedback_text"] or "(none)"))
+
+run_ids = [t["run_id"] for t in traces]
+out = unused_path("evidence/m3_smoke_test.md", run_ids[-1])
+export(run_ids, out, "Milestone 3: real API smoke test", traces_dirs=[project_path(load_config().TRACES_DIR)])
+print(f"\nEvidence written to {out} (fill in its Notes section).")

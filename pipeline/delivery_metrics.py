@@ -11,6 +11,9 @@ Rules (CLAUDE.md decisions 12-14):
 - Fillers count toward WPM only if WPM_INCLUDES_FILLERS is true.
 - This stage is the single place fillers are counted. It uses the is_filler
   labels set by transcribe (word list) and classify_fillers, which runs first.
+- A filler is counted once per phrase: "you know" is one filler. Both of its
+  words are left out of WPM (when fillers are excluded), but only the first
+  word starts a filler (the second has filler_continues = True).
 """
 
 import time
@@ -24,6 +27,11 @@ SEGMENTS = 3  # pace is reported per third of the speaking time
 def per_minute(count, seconds):
     """count per minute over `seconds`, or None when no time has passed."""
     return round(count / (seconds / 60), 1) if seconds > 0 else None
+
+
+def filler_phrase(word):
+    """The filler as counted: "um", or "you know" for a two-word filler."""
+    return word.get("filler_phrase") or normalize_word(word["word"])
 
 
 def find_pauses(words, threshold_sec):
@@ -63,7 +71,8 @@ def pace_by_segment(counted_words, start, speaking_time, segments=SEGMENTS):
 
 def compute_delivery_metrics(words, pause_threshold_sec, wpm_includes_fillers):
     """All delivery metrics for one transcript's word list."""
-    fillers = [w for w in words if w["is_filler"]]
+    filler_words = [w for w in words if w["is_filler"]]
+    fillers = [w for w in filler_words if not w.get("filler_continues")]  # one per phrase
     counted = words if wpm_includes_fillers else [w for w in words if not w["is_filler"]]
 
     if words:
@@ -75,13 +84,13 @@ def compute_delivery_metrics(words, pause_threshold_sec, wpm_includes_fillers):
     return {
         "speaking_time_sec": round(speaking_time, 2),
         "word_count": len(words),
-        "non_filler_word_count": len(words) - len(fillers),
+        "non_filler_word_count": len(words) - len(filler_words),
         "wpm": per_minute(len(counted), speaking_time),
         "wpm_includes_fillers": wpm_includes_fillers,
         "filler_count": len(fillers),
         "fillers_per_min": per_minute(len(fillers), speaking_time),
-        "filler_counts_by_word": dict(Counter(normalize_word(w["word"]) for w in fillers)),
-        "fillers": [{"word": w["punctuated_word"], "start": round(w["start"], 2),
+        "filler_counts_by_word": dict(Counter(filler_phrase(w) for w in fillers)),
+        "fillers": [{"word": filler_phrase(w), "start": round(w["start"], 2),
                      "source": w.get("filler_source")} for w in fillers],
         "pause_threshold_sec": pause_threshold_sec,
         "long_pauses": find_pauses(words, pause_threshold_sec),
