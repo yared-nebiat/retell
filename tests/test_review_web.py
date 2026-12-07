@@ -1,5 +1,6 @@
 """Milestone 6 pages: review list, schedule after attempts, progress comparison, readable labels."""
 
+import itertools
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -20,6 +21,7 @@ ALL_COVERED = {"verdicts": [
     {"key_point_id": "kp2", "verdict": "covered", "evidence": "a big review in twenty thirteen", "explanation": "ok"},
 ], "wrong_claims": []}
 CONFIRM = {"key_point_checks": [], "wrong_claim_checks": []}
+RECORDING = itertools.count(1)  # each test submission is a different recording (duplicates get 409)
 
 
 @pytest.fixture
@@ -38,7 +40,8 @@ def reading_row():
 def submit(client, fake_deepgram, fake_gemini, speech=CLEAN, content=ALL_COVERED, duration=None):
     fake_deepgram(deepgram_response(spoken(speech), duration=duration))
     fake_gemini([TOPIC_OK, content, CONFIRM, STRUCTURE])
-    return client.post("/readings/1/attempts", files={"audio": ("a.webm", b"x", "audio/webm")}).json()
+    audio = f"recording {next(RECORDING)}".encode()
+    return client.post("/readings/1/attempts", files={"audio": ("a.webm", audio, "audio/webm")}).json()
 
 
 def due_in_days(row):

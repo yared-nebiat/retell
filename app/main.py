@@ -214,7 +214,9 @@ def submit_attempt(reading_id: int, audio: UploadFile = File(...)):
     """Receive a recording, run the pipeline (stages 2-9), and store the attempt.
 
     Returns JSON {"url": ..., "status": ...}; the page then opens the feedback.
-    Every submission is stored as an attempt, whatever its status.
+    Every submission is stored as an attempt, whatever its status, except a
+    recording already submitted for this reading: that gets HTTP 409 and runs
+    nothing (unless the earlier attempt ended in "error", so it can be retried).
     """
     cfg = load_config()
     audio_bytes = audio.file.read()
@@ -223,8 +225,15 @@ def submit_attempt(reading_id: int, audio: UploadFile = File(...)):
     # Browsers send e.g. "audio/webm;codecs=opus"; Deepgram only needs "audio/webm".
     content_type = (audio.content_type or "application/octet-stream").split(";")[0].strip()
 
+    audio_sha256 = hashlib.sha256(audio_bytes).hexdigest()
     with db.session(db_path(cfg)) as conn:
         reading = get_reading_or_404(conn, reading_id)
+        duplicate = db.find_duplicate_attempt(conn, reading_id, audio_sha256)
+        if duplicate:
+            return JSONResponse(status_code=409, content={
+                "error": f"You already submitted this exact recording ({labels.attempt_label(duplicate)}). "
+                         "Record a new explanation to try again.",
+                "url": f"/attempts/{duplicate['id']}"})
         key_points = db.get_key_points(conn, reading_id, reading["key_point_version"])
         attempt_number = db.next_attempt_number(conn, reading_id)
         history = db.attempt_history(conn, reading_id)

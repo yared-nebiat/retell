@@ -127,3 +127,9 @@ Within the decisions log, newer entries win over older ones.
 ### 2026-12-07 (user decisions after Milestone 6 review)
 70. **`PARTIAL_CREDIT=0.5` accepted** (decision 62).
 71. **Wrong claims block meeting the targets.** New target "no wrong claims" (value = number of wrong claims after verify, target 0), shown in the targets table. Reason: the proposal defines complete as "covers the key points accurately". Each wrong claim is listed in the focus areas.
+
+### 2026-12-07 (Milestone 7: builder choices, open to review; kept minimal on purpose)
+72. **Duplicate recordings** (same audio SHA-256, same reading): HTTP 409, nothing runs, no attempt stored, with a link to the earlier attempt. Exception: if the earlier attempt with that audio ended in `error`, resubmitting is a retry and runs normally. The same audio for a different reading is allowed (it would usually be `mismatch`). Duplicate detection is exact bytes only: a re-encoded copy of the same speech is a new recording.
+73. **Recording page errors:** a non-JSON server response (crash) or an unreachable server shows a plain sentence instead of a JS parse error. Error messages from the pipeline are shown as they are.
+74. **Unchanged in M7:** no Deepgram retries (decision 41 stands); no upload size limit; Gemini error text is passed through in the message. The baseline failure probes are meant to find what's still weak.
+75. **Tests make the existing failure paths explicit** (`tests/test_failure_paths.py`), including a check that every placeholder in every prompt file sits inside its own delimiters.
