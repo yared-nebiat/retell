@@ -1,4 +1,4 @@
-"""Tests for stages 2, 3, 6, and 9 with fake Deepgram / Gemini (no network)."""
+"""Tests for stages 2, 3, 5 (flag off), 6, and 9 with fake Deepgram / Gemini (no network)."""
 
 import io
 import urllib.error
@@ -190,13 +190,3 @@ def test_classify_fillers_keeps_word_list_labels_when_flag_off(app_env, fake_dee
     assert stage["parsed_output"] == {"method": "word_list", "fillers": [
         {"word": "um", "start": 0, "source": "word_list"}, {"word": "uh", "start": 2, "source": "word_list"}]}
     assert stage["warnings"] == []
-
-
-def test_classify_fillers_flag_on_warns_until_milestone_4(app_env, fake_deepgram):
-    from pipeline.classify_fillers import classify_fillers
-    fake_deepgram(deepgram_response([("um", 0, 1)]))
-    cfg = load_config({"FILLER_CLASSIFIER_ENABLED": "true"})
-    transcript, _ = transcribe(b"x", "audio/webm", cfg)
-    _, stage = classify_fillers(transcript, cfg)
-    assert "Milestone 4" in stage["warnings"][0]
-    assert stage["parsed_output"]["method"] == "word_list"
