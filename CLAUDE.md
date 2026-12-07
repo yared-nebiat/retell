@@ -141,3 +141,8 @@ Within the decisions log, newer entries win over older ones.
 79. **CLI runs have no history:** scheduling treats each as a first attempt; `reading_id` and `attempt_number` are null.
 80. **`extract_with_trace`** (pipeline/extract_key_points.py) is shared by the web app and `retell.extract`, so both write the same extraction trace (now also with the key point warnings).
 81. **Audio content type** for the CLI comes from the file extension (`.m4a` → `audio/mp4`, etc.); unknown extensions are sent as `application/octet-stream`.
+
+### 2026-12-07 (after Milestone 8: baseline)
+82. **Baseline frozen:** M8 merged; `m8` and `baseline-v1` tag the same commit on `main`. The build is complete.
+83. **Post-baseline rules:** no behavior change except behind a new flag (default off) or a new prompt version. Any bug fix that would change outputs is raised with the user before it's made. UI-only changes are allowed but must not touch the pipeline.
+84. **M8 repeat-run check** (runs `20261207-034132-5b1faf`, `-034302-13c5ab` cached, `-034411-d5a650` with `--retranscribe`, compared by script): all three transcripts identical (a fresh Deepgram call returned the same text as the cache); key point verdicts, wrong claims, filler counts and times, pauses, word counts and WPM identical across the three runs. LLM wording varied: the structure note (and so the feedback text) was worded differently in each run, and in run 2 two evidence excerpts (kp3, kp4) were the same quote without its leading words ("And, like," / "You know,").
