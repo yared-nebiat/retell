@@ -28,5 +28,5 @@
 </details>
 {% endif %}
 
-<p class="muted">Run <code>{{ result.run_id }}</code> · status <code>{{ result.status }}</code> · key points <code>{{ result.key_point_version }}</code> · trace in <code>traces/{{ result.run_id }}.json</code></p>
+<p class="muted">Run <code>{{ result.run_id }}</code> · status <code>{{ result.status }}</code> · key points <code>{{ result.key_point_version }}</code> · <a class="dev" href="/trace/{{ result.run_id }}">trace (developer view)</a></p>
 {% endblock %}

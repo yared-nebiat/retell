@@ -189,9 +189,50 @@ def list_attempts(conn, reading_id):
 
 # --- Traces -----------------------------------------------------------------
 
+TRACE_SUMMARY_COLUMNS = (
+    "run_id, created_at, reading_id, attempt_number, tag, status,"
+    " json_extract(trace_json, '$.kind') AS kind,"
+    " json_extract(trace_json, '$.duration_sec') AS duration_sec"
+)
+
+
 def list_traces_for_reading(conn, reading_id):
     return conn.execute(
-        "SELECT run_id, created_at, status, json_extract(trace_json, '$.kind') AS kind"
-        " FROM traces WHERE reading_id = ? ORDER BY created_at DESC",
+        f"SELECT {TRACE_SUMMARY_COLUMNS} FROM traces WHERE reading_id = ? ORDER BY created_at DESC",
         (reading_id,),
     ).fetchall()
+
+
+def list_traces(conn, tag=None, status=None, kind=None, limit=500):
+    """Newest first. `tag` matches the tag itself and anything under it:
+    tag="baseline" matches "baseline" and "baseline/c04", but not "baseline2"."""
+    where, params = [], []
+    if tag:
+        where.append("(tag = ? OR substr(tag, 1, length(?) + 1) = ? || '/')")
+        params += [tag, tag, tag]
+    if status:
+        where.append("status = ?")
+        params.append(status)
+    if kind:
+        where.append("json_extract(trace_json, '$.kind') = ?")
+        params.append(kind)
+    sql = f"SELECT {TRACE_SUMMARY_COLUMNS} FROM traces"
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " ORDER BY created_at DESC, run_id DESC LIMIT ?"
+    return conn.execute(sql, params + [limit]).fetchall()
+
+
+def list_trace_filter_values(conn):
+    """Distinct tags, statuses, and kinds, for the filter drop-downs."""
+    def distinct(expression):
+        return [row[0] for row in conn.execute(
+            f"SELECT DISTINCT {expression} AS value FROM traces WHERE value IS NOT NULL ORDER BY value")]
+    return {"tags": distinct("tag"), "statuses": distinct("status"),
+            "kinds": distinct("json_extract(trace_json, '$.kind')")}
+
+
+def get_trace(conn, run_id):
+    """The full trace as a dict, or None."""
+    row = conn.execute("SELECT trace_json FROM traces WHERE run_id = ?", (run_id,)).fetchone()
+    return json.loads(row["trace_json"]) if row else None

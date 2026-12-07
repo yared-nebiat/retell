@@ -25,13 +25,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from config import load_config, project_path  # noqa: E402
+from pipeline.tracing import FLAG_KEYS  # noqa: E402
 
 EVIDENCE_TRACES = project_path("evidence/traces")
 NOTES_HEADING = "## Notes (human)"
 NOTES_PLACEHOLDER = "<!-- Written by a person, not generated. Everything above this section comes from the traces. -->"
-FLAGS = ("FILLER_CLASSIFIER_ENABLED", "VERIFICATION_ENABLED", "DEEPGRAM_FILLER_WORDS", "WPM_INCLUDES_FILLERS",
-         "DEMO_MODE", "SIMULATE_TRANSCRIPTION_FAILURE", "SIMULATE_LLM_FAILURE", "LLM_MAX_RETRIES",
-         "LLM_TEMPERATURE", "PAUSE_THRESHOLD_SEC", "MIN_DURATION_SEC", "MIN_WORDS")
 
 
 # --- finding and copying traces ---
@@ -114,7 +112,7 @@ def setup_lines(trace):
     lines.append(f"- **Models:** " + ", ".join(f"{k} `{v}`" for k, v in trace["models"].items()))
     lines.append(f"- **Prompt versions:** " + ", ".join(f"{k} `{v}`" for k, v in trace["prompt_versions"].items()))
     config = trace["config"]
-    lines.append("- **Flags and settings:** " + ", ".join(f"`{k}={fmt(config[k])}`" for k in FLAGS if k in config))
+    lines.append("- **Flags and settings:** " + ", ".join(f"`{k}={fmt(config[k])}`" for k in FLAG_KEYS if k in config))
     lines += ["", "<details><summary>Full config</summary>", ""]
     lines += table(["Setting", "Value"], sorted(config.items()))
     lines += ["", "</details>"]
