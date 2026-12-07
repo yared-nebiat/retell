@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Traces · Retell{% endblock %}
+{% block content %}
+<p class="dev-banner">Developer view: students never see this page.</p>
+<h1>Traces</h1>
+<p class="muted">Every pipeline run and key point extraction, newest first. Click a run id to see its stages.</p>
+
+<form method="get" action="/traces" class="filters">
+  <label>Tag
+    <select name="tag">
+      <option value="">(any)</option>
+      {% for t in choices.tags %}<option value="{{ t }}" {% if t == tag %}selected{% endif %}>{{ t }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Status
+    <select name="status">
+      <option value="">(any)</option>
+      {% for s in choices.statuses %}<option value="{{ s }}" {% if s == status %}selected{% endif %}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Kind
+    <select name="kind">
+      <option value="">(any)</option>
+      {% for k in choices.kinds %}<option value="{{ k }}" {% if k == kind %}selected{% endif %}>{{ k }}</option>{% endfor %}
+    </select>
+  </label>
+  <button type="submit">Filter</button>
+  {% if tag or status or kind %}<a href="/traces">clear</a>{% endif %}
+</form>
+<p class="muted">A tag also matches the tags under it: <code>?tag=baseline</code> shows <code>baseline/c04</code>.</p>
+
+<p>{{ traces|length }} run(s){% if traces|length == 500 %} (showing the newest 500){% endif %}.</p>
+<table>
+  <tr><th>Run id</th><th>Created (UTC)</th><th>Kind</th><th>Status</th><th>Tag</th><th>Reading</th><th>Attempt</th><th>Seconds</th></tr>
+  {% for t in traces %}
+  <tr>
+    <td><a href="/trace/{{ t.run_id }}"><code>{{ t.run_id }}</code></a></td>
+    <td>{{ t.created_at }}</td>
+    <td>{{ t.kind }}</td>
+    <td><span class="status {{ t.status }}">{{ t.status }}</span></td>
+    <td>{% if t.tag %}<a href="/traces?tag={{ t.tag|urlencode }}">{{ t.tag }}</a>{% endif %}</td>
+    <td>{% if t.reading_id %}<a href="/dev/readings/{{ t.reading_id }}">{{ t.reading_id }}</a>{% endif %}</td>
+    <td>{{ t.attempt_number if t.attempt_number is not none else "" }}</td>
+    <td>{{ "%.1f"|format(t.duration_sec) if t.duration_sec is not none else "" }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="8" class="muted">No runs match.</td></tr>
+  {% endfor %}
+</table>
+
+{% if evidence_ids %}
+<h2>Evidence traces</h2>
+<p class="muted">Trace files kept in <code>evidence/traces/</code> (in git). Ones that came from a scratch database aren't in the list above, but open here the same way.</p>
+<ul>
+  {% for run_id in evidence_ids %}<li><a href="/trace/{{ run_id }}"><code>{{ run_id }}</code></a></li>{% endfor %}
+</ul>
+{% endif %}
+{% endblock %}
