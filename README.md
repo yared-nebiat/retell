@@ -39,9 +39,11 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 
 | Page | What it's for |
 |---|---|
-| `/` | List of readings |
+| `/` | List of readings, with when each is next due |
+| `/review` | Review list: due now, coming up (soonest first), complete |
 | `/readings/new` | Paste an article. Gemini extracts 5–7 key points (stage 1), then the reading is saved |
-| `/readings/{id}` | Student view: the article and past attempts. Key points are hidden |
+| `/readings/{id}` | Student view: next review, what to focus on, past attempts, and the article. Key points are hidden |
+| `/readings/{id}/progress` | Two attempts with feedback side by side (default: first vs. latest): coverage, verdict per key point, pace, fillers, pauses, targets |
 | `/readings/{id}/record` | Record an explanation in the browser (or upload an audio file). The article is not shown |
 | `/attempts/{id}` | Feedback for one attempt: Content / Delivery / Structure, plus the transcript |
 | `/dev/readings/{id}` | Developer view: key points, warnings, the JSON edit form, key point versions, and runs (traces) |
@@ -63,8 +65,21 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 7. `verify` (LLM, `VERIFICATION_ENABLED`, default on): a second pass that confirms or changes each verdict and confirms or removes each wrong claim. Every change is logged in the trace with before, after, and reason.
 8. `structure_feedback` (LLM): a two-to-three-sentence note on how the explanation is organized.
 9. `compose_feedback` (code template): the feedback text. It only restates the stages above.
+10. `schedule_next` (code, feedback runs only): checks the targets and sets the next review. See **Scheduling** below.
 
 Each run ends as `feedback`, `cant_assess`, `mismatch`, or `error`. A failed call in any LLM stage gives `error`. Feedback is only shown after a successful transcript. Every submission is stored as an attempt, whatever its status. Recordings are saved in `data/recordings/`, named by their content hash.
+
+**Scheduling** (`pipeline/schedule_next.py`):
+- **Targets:** key point coverage ≥ `TARGET_COVERAGE_PCT` (80), fillers per minute ≤ the filler target, and pace between `TARGET_MIN_WPM` and `TARGET_MAX_WPM` (110–170).
+- **Coverage %** = (covered + `PARTIAL_CREDIT` × partial) / key points. `PARTIAL_CREDIT` defaults to 0.5.
+- **Filler target** (`FILLER_TARGET_MODE`):
+  - `absolute` (default): at most `TARGET_MAX_FILLERS_PER_MIN` (4).
+  - `improvement`: at most `TARGET_FILLER_IMPROVEMENT_PCT`% (75) of the first feedback attempt's rate. The first attempt itself uses the absolute target.
+- **Gaps:** a new reading is due after the first gap. The gaps are `SCHEDULE_GAPS` (1, 3, 7 days). Meeting all targets moves to the next gap; missing one repeats the current gap. After `STREAK_TO_COMPLETE` (2) attempts in a row that meet the targets, the reading is complete.
+- **What counts:** only `feedback` attempts count. Other statuses leave the due date alone.
+- The gap and streak are recomputed from the attempt history each time, not stored.
+- `DEMO_MODE=true` makes the gaps minutes.
+- Student pages show titles and dates ("Attempt 2 · Dec 7, 3:14 pm", in the computer's local time). Ids and hashes appear only on developer and trace pages.
 
 **Traces:** every pipeline run and every key point extraction writes a trace to `traces/<run_id>.json` and the `traces` table, including failed ones. A trace records the config, the git commit, the prompt version, the exact prompt, Gemini's raw output, retries, and errors.
 
