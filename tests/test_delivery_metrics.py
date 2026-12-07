@@ -46,7 +46,7 @@ def test_filler_count_rate_and_locations():
     assert m["filler_count"] == 3
     assert m["fillers_per_min"] == 3.0          # 3 fillers in 60 s
     assert m["filler_counts_by_word"] == {"um": 2, "uh": 1}
-    assert m["fillers"][0] == {"word": "Um,", "start": 0.0, "source": "word_list"}
+    assert m["fillers"][0] == {"word": "um", "start": 0.0, "source": "word_list"}
 
 
 def test_empty_and_single_word_transcripts_do_not_divide_by_zero():

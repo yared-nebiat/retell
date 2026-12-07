@@ -54,14 +54,14 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 1. `transcribe`: Deepgram (`filler_words=true`, word timestamps). Fillers are marked with the `FILLER_WORDS` list.
 2. `guard_checks` (code): too short (`MIN_DURATION_SEC`) or too few non-filler words (`MIN_WORDS`) → `cant_assess`.
 3. `guard_topic` (LLM): clearly about a different article → `mismatch`.
-4. `classify_fillers`: labels filler words (it doesn't count them). With `FILLER_CLASSIFIER_ENABLED=false` (default) the labels come from `FILLER_WORDS`; each filler records its label source in the trace. The LLM classifier comes in Milestone 4.
+4. `classify_fillers`: labels filler words (it doesn't count them). With `FILLER_CLASSIFIER_ENABLED=false` (default) the labels come from `FILLER_WORDS` and no LLM call is made. With it on, each `CLASSIFIER_CANDIDATES` phrase ("like", "you know", "basically", "so") is judged in context by the LLM (`classify_fillers_v1`). Each filler records its label source (`word_list` or `classifier`) in the trace; "you know" counts as one filler.
 5. `delivery_metrics` (code): the single place fillers are counted. WPM, fillers per minute, long pauses (> `PAUSE_THRESHOLD_SEC`), pace by thirds.
 6. `content_check` (LLM): covered / partial / missed per key point with transcript evidence, plus wrong claims.
-7. `verify`: stub until Milestone 4.
-8. `structure_feedback`: stub until Milestone 4.
+7. `verify` (LLM, `VERIFICATION_ENABLED`, default on): a second pass that confirms or changes each verdict and confirms or removes each wrong claim. Every change is logged in the trace with before, after, and reason.
+8. `structure_feedback` (LLM): a two-to-three-sentence note on how the explanation is organized.
 9. `compose_feedback` (code template): the feedback text. It only restates the stages above.
 
-Each run ends as `feedback`, `cant_assess`, `mismatch`, or `error`. Feedback is only shown after a successful transcript. Every submission is stored as an attempt, whatever its status. Recordings are saved in `data/recordings/`, named by their content hash.
+Each run ends as `feedback`, `cant_assess`, `mismatch`, or `error`. A failed call in any LLM stage gives `error`. Feedback is only shown after a successful transcript. Every submission is stored as an attempt, whatever its status. Recordings are saved in `data/recordings/`, named by their content hash.
 
 **Traces:** every pipeline run and every key point extraction writes a trace to `traces/<run_id>.json` and the `traces` table, including failed ones. A trace records the config, the git commit, the prompt version, the exact prompt, Gemini's raw output, retries, and errors.
 
@@ -77,6 +77,8 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 
 - `python scripts/transcribe_test.py <audio>`: Milestone 0 feasibility check. Sends one file to Deepgram with filler words off and on and prints both results (uses Deepgram credit).
 - `evidence/m3_smoke_test.py`: the Milestone 3 real-API smoke test (scratch database; 4 real calls). Run with `PYTHONPATH=.` from the project root.
+- `evidence/m4_smoke_test.py`: the Milestone 4 real-API smoke test (all LLM stages on; Deepgram replayed from the M3 trace; 5 real Gemini calls).
+- `python scripts/export_evidence.py --run <run_id> [--run ...] --out evidence/<name>.md [--title "..."]`: writes an evidence file generated only from traces (no API calls) and copies the traces into `evidence/traces/`. The only hand-written part is the final "## Notes (human)" section, which is kept when the file is regenerated. The smoke scripts call it automatically.
 - `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs key point extraction with several prompt versions (default v1 and v2) on the same article and prints them side by side. One real Gemini call per version; each writes a trace tagged `compare/extract`.
 
 ## Known limitations / later
@@ -84,7 +86,8 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 - **Deepgram undercounts um/uh.** In the Milestone 0 test it caught 2 of 5 clearly spoken fillers, so filler counts are probably too low. Known baseline weakness; possible post-baseline experiment.
 - **Key point extraction doesn't see the article title** (later: prompt v3). Stage 1 is given only the article body, but the title often states the headline fact. In the M2 test article, v1 and v2 both missed the headline counts. A v3 prompt with a `{{TITLE}}` placeholder would need the title passed to stage 1, and a way for the CLI's `--article` file to supply one (e.g. its first line). Not built.
 - **Gemini free tier:** rate limits can slow or fail runs (calls are retried with backoff and every retry is in the trace; `LLM_CALL_DELAY_SEC` adds a pause between calls). Google's free-tier terms allow it to use submitted content, which here means articles and transcripts of students' explanations.
-- **Latency:** feedback takes about 20 s to 1 minute, because the LLM stages run one after another and Gemini's response time varies a lot (M3: topic check 3.8–22.9 s, content check 17.7–29.0 s; see `evidence/m3_smoke_test.md`). The upload waits for the whole pipeline. Milestone 4 adds three more LLM stages. Not optimized yet.
+- **Latency:** feedback takes about 20 s to 1 minute (about 45 s in the M4 smoke test with all LLM stages on), because the LLM stages run one after another and Gemini's response time varies a lot (M3: topic check 3.8–22.9 s, content check 17.7–29.0 s; see `evidence/m3_smoke_test.md`). The upload waits for the whole pipeline. Milestone 4 added verify and structure_feedback (and the optional filler classifier), all run one after another; see `evidence/m4_smoke_test.md` for per-stage times. Not optimized yet.
+- **Filler targets were set without evidence** (`TARGET_MAX_FILLERS_PER_MIN=4`); revisit after the labeling rules are settled. With the filler classifier on, the M4 smoke recording went from 3 to 9 fillers (12.5 per minute), far over the target.
 - **LLM output varies between runs** even at temperature 0. LLM results are not cached on purpose (decision 6).
 
 (The full list is completed in Milestone 8.)

@@ -41,6 +41,14 @@ def content_lines(content):
     return lines
 
 
+def filler_label(cfg):
+    """Which words were counted as fillers, so the number can be read correctly."""
+    label = ", ".join(cfg.FILLER_WORDS)
+    if cfg.FILLER_CLASSIFIER_ENABLED:
+        label += "; and " + ", ".join(f'"{p}"' for p in cfg.CLASSIFIER_CANDIDATES) + " when used as fillers"
+    return label
+
+
 def delivery_lines(delivery, cfg):
     lines = []
     if delivery["wpm"] is not None:
@@ -51,7 +59,7 @@ def delivery_lines(delivery, cfg):
         lines.append("Pace by thirds of your explanation: "
                      + " / ".join(f"{wpm:.0f}" for wpm in thirds) + " words per minute.")
 
-    filler_line = f"Filler words ({', '.join(cfg.FILLER_WORDS)}): {delivery['filler_count']}"
+    filler_line = f"Filler words ({filler_label(cfg)}): {delivery['filler_count']}"
     if delivery["fillers_per_min"] is not None:
         filler_line += (f" ({delivery['fillers_per_min']:.1f} per minute; "
                         f"target at most {cfg.TARGET_MAX_FILLERS_PER_MIN:g} per minute)")
