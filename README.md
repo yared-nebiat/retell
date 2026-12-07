@@ -76,6 +76,7 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 ## Scripts
 
 - `python scripts/transcribe_test.py <audio>`: Milestone 0 feasibility check. Sends one file to Deepgram with filler words off and on and prints both results (uses Deepgram credit).
+- `evidence/m3_smoke_test.py`: the Milestone 3 real-API smoke test (scratch database; 4 real calls). Run with `PYTHONPATH=.` from the project root.
 - `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs key point extraction with several prompt versions (default v1 and v2) on the same article and prints them side by side. One real Gemini call per version; each writes a trace tagged `compare/extract`.
 
 ## Known limitations / later
@@ -83,6 +84,7 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 - **Deepgram undercounts um/uh.** In the Milestone 0 test it caught 2 of 5 clearly spoken fillers, so filler counts are probably too low. Known baseline weakness; possible post-baseline experiment.
 - **Key point extraction doesn't see the article title** (later: prompt v3). Stage 1 is given only the article body, but the title often states the headline fact. In the M2 test article, v1 and v2 both missed the headline counts. A v3 prompt with a `{{TITLE}}` placeholder would need the title passed to stage 1, and a way for the CLI's `--article` file to supply one (e.g. its first line). Not built.
 - **Gemini free tier:** rate limits can slow or fail runs (calls are retried with backoff and every retry is in the trace; `LLM_CALL_DELAY_SEC` adds a pause between calls). Google's free-tier terms allow it to use submitted content, which here means articles and transcripts of students' explanations.
+- **Latency:** feedback takes about 20 s to 1 minute, because the LLM stages run one after another and Gemini's response time varies a lot (M3: topic check 3.8–22.9 s, content check 17.7–29.0 s; see `evidence/m3_smoke_test.md`). The upload waits for the whole pipeline. Milestone 4 adds three more LLM stages. Not optimized yet.
 - **LLM output varies between runs** even at temperature 0. LLM results are not cached on purpose (decision 6).
 
 (The full list is completed in Milestone 8.)
