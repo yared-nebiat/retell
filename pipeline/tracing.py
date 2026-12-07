@@ -8,6 +8,11 @@ from datetime import datetime, timezone
 import db
 from config import PROJECT_ROOT, project_path
 
+# Config values shown first wherever a trace is summarized (trace viewer, evidence export).
+FLAG_KEYS = ("FILLER_CLASSIFIER_ENABLED", "VERIFICATION_ENABLED", "DEEPGRAM_FILLER_WORDS", "WPM_INCLUDES_FILLERS",
+             "DEMO_MODE", "SIMULATE_TRANSCRIPTION_FAILURE", "SIMULATE_LLM_FAILURE", "LLM_MAX_RETRIES",
+             "LLM_TEMPERATURE", "PAUSE_THRESHOLD_SEC", "MIN_DURATION_SEC", "MIN_WORDS")
+
 
 def new_run_id():
     """Readable, sortable id like 20261125-142233-a1b2c3 (local time + random suffix)."""

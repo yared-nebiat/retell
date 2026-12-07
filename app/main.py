@@ -10,6 +10,9 @@ Pages:
     /readings/{id}/record              record (or upload) an explanation; runs the pipeline
     /attempts/{id}                     feedback for one attempt
     /dev/readings/{id}                 developer view (key points, versions, edit form, traces)
+    /traces                            list of runs (traces), filterable by tag, status, kind
+    /trace/{run_id}                    trace viewer: every stage with its input, prompt, and output
+    /trace/{run_id}.json               the raw trace JSON
     /health                            health check
 """
 
@@ -29,6 +32,7 @@ from pipeline import tracing
 from pipeline.extract_key_points import extract_key_points
 from pipeline.key_points import check_key_points, hash_key_points, normalize_key_points
 from pipeline.orchestrator import run_pipeline
+from app import trace_view
 
 APP_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=APP_DIR / "templates")
@@ -263,3 +267,33 @@ def edit_key_points(request: Request, reading_id: int, key_points_json: str = Fo
         db.save_key_point_version(conn, reading_id, key_points, hash_key_points(key_points),
                                   source="edited")
     return RedirectResponse(f"/dev/readings/{reading_id}", status_code=303)
+
+
+# --- Traces -----------------------------------------------------------------
+
+@app.get("/traces")
+def traces_page(request: Request, tag: str = "", status: str = "", kind: str = ""):
+    """All runs, newest first. tag="baseline" also shows "baseline/c04" etc."""
+    cfg = load_config()
+    with db.session(db_path(cfg)) as conn:
+        traces = db.list_traces(conn, tag=tag or None, status=status or None, kind=kind or None)
+        choices = db.list_trace_filter_values(conn)
+    context = {"traces": traces, "choices": choices, "tag": tag, "status": status, "kind": kind,
+               "evidence_ids": trace_view.evidence_trace_ids(cfg)}
+    return templates.TemplateResponse(request, "traces.html", context)
+
+
+@app.get("/trace/{run_id}.json")
+def trace_json(run_id: str):
+    trace, _ = trace_view.load_trace(load_config(), run_id)
+    if trace is None:
+        raise HTTPException(status_code=404, detail=f"Trace {run_id} not found")
+    return JSONResponse(trace)
+
+
+@app.get("/trace/{run_id}")
+def trace_page(request: Request, run_id: str):
+    trace, source = trace_view.load_trace(load_config(), run_id)
+    if trace is None:
+        raise HTTPException(status_code=404, detail=f"Trace {run_id} not found")
+    return templates.TemplateResponse(request, "trace.html", {**trace_view.trace_view(trace), "source": source})

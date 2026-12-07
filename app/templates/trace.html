@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Trace {{ trace.run_id }} · Retell{% endblock %}
+{% block content %}
+<p class="dev-banner">Developer view: students never see this page.</p>
+<h1>Run <code>{{ trace.run_id }}</code></h1>
+<p>
+  <span class="status {{ trace.status }}">{{ trace.status }}</span>
+  · {{ trace.kind }} · {{ trace.created_at }} (UTC)
+  {% if trace.duration_sec is defined %}· {{ trace.duration_sec }} s total{% endif %}
+</p>
+<p class="muted">
+  <a href="/traces">all traces</a>
+  · <a href="/trace/{{ trace.run_id }}.json">raw JSON</a>
+  {% if trace.reading_id %}· <a href="/dev/readings/{{ trace.reading_id }}">reading {{ trace.reading_id }} (dev view)</a>{% endif %}
+  · loaded from {{ source }}
+</p>
+
+{% if result.message %}<p class="{{ 'error' if trace.status == 'error' else 'muted' }}">{{ result.message }}</p>{% endif %}
+{% if trace.error %}
+<h2>Run error</h2>
+<pre class="error">{{ trace.error }}</pre>
+{% endif %}
+
+<h2>Setup</h2>
+<table class="compact">
+  <tr><th>Git commit</th><td><code>{{ trace.git_commit }}</code>{% if trace.git_commit.endswith('-dirty') %} (uncommitted changes){% endif %}</td></tr>
+  <tr><th>Tag</th><td>{{ trace.tag or "–" }}</td></tr>
+  <tr><th>Reading / attempt</th><td>{{ trace.reading_id or "–" }} / {{ trace.attempt_number or "–" }}</td></tr>
+  {% if trace.key_point_version %}<tr><th>Key point version</th><td><code>{{ trace.key_point_version }}</code></td></tr>{% endif %}
+  {% if trace.audio %}<tr><th>Audio</th><td>{% for k, v in trace.audio.items() %}{{ k }}: <code>{{ v }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>{% endif %}
+  {% if trace.transcription_cache_used is defined %}<tr><th>Transcription cache used</th><td>{{ trace.transcription_cache_used }}</td></tr>{% endif %}
+  <tr><th>Models</th><td>{% for k, v in trace.models.items() %}{{ k }}: <code>{{ v }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+  <tr><th>Prompt versions</th><td>{% for k, v in trace.prompt_versions.items() %}{{ k }}: <code>{{ v }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+  <tr><th>Flags</th><td>{% for k, v in flags %}<code>{{ k }}={{ v }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+</table>
+<details>
+  <summary>Full config</summary>
+  <table class="compact">{% for k, v in config %}<tr><th>{{ k }}</th><td><code>{{ v }}</code></td></tr>{% endfor %}</table>
+</details>
+
+<h2>Stages <small>{{ stages|length }} · {{ stage_seconds }} s in stages, {{ llm_seconds }} s of it LLM</small></h2>
+<p><button type="button" onclick="document.querySelectorAll('details.stage').forEach(d => d.open = true)">Expand all</button>
+   <button type="button" onclick="document.querySelectorAll('details.stage').forEach(d => d.open = false)">Collapse all</button></p>
+
+{% for s in stages %}
+<details class="stage {{ s.css }}" id="stage-{{ s.name }}">
+  <summary>
+    <strong>{{ s.number }}. {{ s.name }}</strong>
+    {% if s.is_llm %}<span class="tag-llm">LLM {{ s.prompt_version }}</span>{% endif %}
+    · {{ s.seconds if s.seconds is not none else "–" }} s
+    · <span class="result">{{ s.result }}</span>
+    {% if s.retries %}· {{ s.retries|length }} retr{{ 'y' if s.retries|length == 1 else 'ies' }}{% endif %}
+  </summary>
+
+  {% if s.error %}<p class="error">{{ s.error }}</p>{% endif %}
+  {% if s.warnings %}<ul class="warnings">{% for w in s.warnings %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
+  {% if s.retries %}
+  <h4>Retries</h4>
+  <pre>{% for r in s.retries %}{{ r|tojson }}
+{% endfor %}</pre>
+  {% endif %}
+
+  {% if s.verify_changes is not none %}
+  <h4>Verify: what changed</h4>
+  {% if s.verify_changes %}
+  <table><tr><th>Item</th><th>Before</th><th>After</th><th>Reason</th></tr>
+    {% for c in s.verify_changes %}
+    <tr><td><code>{{ c.item }}</code></td><td><code>{{ c.before|tojson }}</code></td><td><code>{{ c.after|tojson }}</code></td><td>{{ c.reason }}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}<p>Confirmed everything; no changes.</p>{% endif %}
+  {% endif %}
+
+  {% if s.classifier_decisions %}
+  <h4>Classifier decisions</h4>
+  <table><tr><th>#</th><th>Phrase</th><th>Filler?</th><th>Context</th><th>Reason</th></tr>
+    {% for d in s.classifier_decisions %}
+    <tr><td>{{ d.id }}</td><td>{{ d.phrase }}</td><td>{{ "yes" if d.is_filler else "no" }}</td><td>{{ d.context }}</td><td>{{ d.reason }}</td></tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+
+  {% for name, text in s.fields %}
+  <details>
+    <summary>{{ name }}</summary>
+    <pre>{{ text }}</pre>
+  </details>
+  {% endfor %}
+  {% for name, text in s.other_fields %}
+  <details><summary>{{ name }}</summary><pre>{{ text }}</pre></details>
+  {% endfor %}
+</details>
+{% endfor %}
+
+{% if result.feedback_text %}
+<h2>Feedback shown</h2>
+<pre class="feedback-text">{{ result.feedback_text }}</pre>
+{% endif %}
+<p class="muted">Next scheduled date: added with scheduling in Milestone 6.</p>
+
+<details>
+  <summary>Result (as stored with the attempt)</summary>
+  <pre>{{ result_text }}</pre>
+</details>
+{% endblock %}
