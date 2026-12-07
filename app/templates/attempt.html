@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}Attempt {{ attempt.attempt_number }}: {{ reading.title }} · Retell{% endblock %}
 {% block content %}
-<h1>{{ reading.title }}: attempt {{ attempt.attempt_number }}</h1>
-<p class="muted">{{ attempt.created_at }} (UTC) · <a href="/readings/{{ reading.id }}">back to the reading</a></p>
+<h1>{{ reading.title }}</h1>
+<p class="muted">{{ attempt|attempt_label }} · <a href="/readings/{{ reading.id }}">back to the reading</a></p>
 
 {% if result.status == "feedback" %}
   <h2>Content</h2>
@@ -13,6 +13,27 @@
 
   <h2>Structure</h2>
   <ul class="feedback">{% for line in result.feedback.structure %}<li>{{ line }}</li>{% endfor %}</ul>
+
+  {% if result.schedule %}
+  {% set names = {"coverage": "Key point coverage", "fillers": "Filler words per minute", "pace": "Pace (words per minute)"} %}
+  <h2>Targets</h2>
+  <table>
+    <tr><th>Target</th><th>You</th><th>Goal</th><th></th></tr>
+    {% for c in result.schedule.targets.checks %}
+    <tr><td>{{ names[c.name] }}</td><td>{{ "–" if c.value is none else c.value }}{{ "%" if c.name == "coverage" and c.value is not none else "" }}</td><td>{{ c.target }}</td><td>{{ "Met" if c.met else "Not yet" }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted">Coverage counts a partly covered key point as {{ result.schedule.partial_credit|string }} of a key point.
+    {% if result.schedule.filler_target.basis %}Filler goal: {{ result.schedule.filler_target.basis }}.{% endif %}</p>
+
+  <h2>Next review</h2>
+  {% if result.schedule.complete %}
+  <p>Done: you met all the targets {{ result.schedule.streak }} times in a row. This reading is complete.</p>
+  {% else %}
+  <p>{{ result.schedule.next_due_at|when }} (in {{ result.schedule.gap|int }} {{ result.schedule.gap_unit if result.schedule.gap != 1 else result.schedule.gap_unit[:-1] }}).
+    {% if result.schedule.meets_targets %}You met all the targets, so the gap gets longer.{% else %}Not all targets met yet, so the gap stays the same.{% endif %}</p>
+  {% endif %}
+  {% endif %}
 {% elif result.status == "error" %}
   <p class="error">{{ result.message }}</p>
   <p>No feedback was given for this attempt. You can <a href="/readings/{{ reading.id }}/record">try again</a>.</p>
@@ -28,5 +49,5 @@
 </details>
 {% endif %}
 
-<p class="muted">Run <code>{{ result.run_id }}</code> · status <code>{{ result.status }}</code> · key points <code>{{ result.key_point_version }}</code> · <a class="dev" href="/trace/{{ result.run_id }}">trace (developer view)</a></p>
+<p><a class="dev" href="/trace/{{ result.run_id }}">developer view of this run</a></p>
 {% endblock %}

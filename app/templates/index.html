@@ -4,17 +4,18 @@
 
 {% if readings %}
 <table>
-  <tr><th>Title</th><th>Status</th><th>Added</th><th></th></tr>
+  <tr><th>Title</th><th>Next review</th><th>Added</th><th></th></tr>
   {% for r in readings %}
   <tr>
     <td><a href="/readings/{{ r.id }}">{{ r.title }}</a></td>
-    <td>{{ r.status }}</td>
-    <td>{{ r.created_at[:10] }}</td>
+    <td>{{ r|due_label }}</td>
+    <td>{{ r.created_at|day }}</td>
     <td><a class="dev" href="/dev/readings/{{ r.id }}">developer view</a></td>
   </tr>
   {% endfor %}
 </table>
 {% else %}
-<p>No readings yet. <a href="/readings/new">Add one</a>.</p>
+<p>No readings yet.</p>
 {% endif %}
+<p><a class="button" href="/readings/new">Add a reading</a></p>
 {% endblock %}

@@ -2,19 +2,30 @@
 {% block title %}{{ reading.title }} · Retell{% endblock %}
 {% block content %}
 <h1>{{ reading.title }}</h1>
-<p class="muted">Added {{ reading.created_at[:10] }} · <a class="dev" href="/dev/readings/{{ reading.id }}">developer view</a></p>
+<p class="muted">Added {{ reading.created_at|when }} · <a class="dev" href="/dev/readings/{{ reading.id }}">developer view</a></p>
 
-<p><a class="button" href="/readings/{{ reading.id }}/record">Explain it from memory →</a></p>
+<p><strong>{{ reading|due_label }}</strong></p>
+{% if schedule and schedule.focus %}
+<div class="focus">
+  <p>Next time, focus on:</p>
+  <ul>{% for f in schedule.focus %}<li>{% if f.kind == "key_point" %}{{ f.text }} <span class="muted">({{ "partly covered" if f.verdict == "partial" else "missed" }} last time)</span>{% else %}{{ f.text }}{% endif %}</li>{% endfor %}</ul>
+</div>
+{% endif %}
+
+<p>
+  <a class="button" href="/readings/{{ reading.id }}/record">Explain it from memory</a>
+  {% if can_compare %}<a class="button" href="/readings/{{ reading.id }}/progress">Compare attempts</a>{% endif %}
+</p>
 
 {% if attempts %}
 <h2>Your attempts</h2>
 <table>
-  <tr><th>#</th><th>Result</th><th>When (UTC)</th></tr>
+  <tr><th>Attempt</th><th>Result</th><th>Met the targets?</th></tr>
   {% for a in attempts %}
   <tr>
-    <td><a href="/attempts/{{ a.id }}">Attempt {{ a.attempt_number }}</a></td>
-    <td>{{ a.status }}</td>
-    <td>{{ a.created_at }}</td>
+    <td><a href="/attempts/{{ a.id }}">{{ a|attempt_label }}</a></td>
+    <td>{{ a.status|status_label }}</td>
+    <td>{% if a.status != "feedback" %}<span class="muted">not counted</span>{% elif a.meets_targets is none %}<span class="muted">–</span>{% elif a.meets_targets %}Yes{% else %}Not yet{% endif %}</td>
   </tr>
   {% endfor %}
 </table>
