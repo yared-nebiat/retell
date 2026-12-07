@@ -119,7 +119,11 @@ Within the decisions log, newer entries win over older ones.
 63. **Filler target modes:** `FILLER_TARGET_MODE=absolute` (default, ≤ `TARGET_MAX_FILLERS_PER_MIN`) or `improvement` (≤ `TARGET_FILLER_IMPROVEMENT_PCT`% of the first *feedback* attempt's rate). The first attempt in improvement mode uses the absolute target. In absolute mode the feedback text is unchanged from M5. Note: a first attempt with 0 fillers per minute gives a target of 0.
 64. **Stage 10 `schedule_next`** runs only for feedback runs and is recorded in the trace. The gap index and streak are recomputed from the attempt history every time, not stored. A new reading is due one gap (1 day) after it's added. Meeting all targets moves to the next gap (1 → 3 → 7, stays at 7); missing one repeats the current gap. `STREAK_TO_COMPLETE` (2) in a row → complete. If a complete reading is attempted again and misses a target, it becomes active again.
 65. **Result shape adds `schedule`** (decision 38): `{counted, meets_targets, targets{met, checks}, filler_target, partial_credit, streak, complete, gap, gap_unit, next_due_at, focus}`, or `null` for non-feedback runs. `run_pipeline` takes `previous_attempts` and `now`; with none, a run is treated as a first attempt (CLI).
-66. **Targets are only coverage, fillers, and pace** (the brief's list). Wrong claims don't block meeting the targets; they're shown in the feedback and the comparison.
+66. ~~Targets are only coverage, fillers, and pace.~~ Superseded by decision 71.
 67. **Focus areas** = the key points not fully covered, plus any delivery target missed. They're shown on the student's reading page (next to the article, which the student can already reread), not on the recording page.
 68. **Student-facing labels:** titles and "Attempt 2 · Dec 7, 3:14 pm" in the server's local time; status words instead of codes; no run ids or hashes (they remain on developer and trace pages, and as link targets). One button style for all `<button>`s and `a.button`s. Pre-M6 attempts show "–" for targets (they have feedback but were never checked).
 69. **Trace lists break ties by insertion order** (`rowid`), not by random run-id suffix.
+
+### 2026-12-07 (user decisions after Milestone 6 review)
+70. **`PARTIAL_CREDIT=0.5` accepted** (decision 62).
+71. **Wrong claims block meeting the targets.** New target "no wrong claims" (value = number of wrong claims after verify, target 0), shown in the targets table. Reason: the proposal defines complete as "covers the key points accurately". Each wrong claim is listed in the focus areas.

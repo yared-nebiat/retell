@@ -70,7 +70,7 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 Each run ends as `feedback`, `cant_assess`, `mismatch`, or `error`. A failed call in any LLM stage gives `error`. Feedback is only shown after a successful transcript. Every submission is stored as an attempt, whatever its status. Recordings are saved in `data/recordings/`, named by their content hash.
 
 **Scheduling** (`pipeline/schedule_next.py`):
-- **Targets:** key point coverage ≥ `TARGET_COVERAGE_PCT` (80), fillers per minute ≤ the filler target, and pace between `TARGET_MIN_WPM` and `TARGET_MAX_WPM` (110–170).
+- **Targets:** key point coverage ≥ `TARGET_COVERAGE_PCT` (80), no wrong claims (nothing that contradicts the article), fillers per minute ≤ the filler target, and pace between `TARGET_MIN_WPM` and `TARGET_MAX_WPM` (110–170).
 - **Coverage %** = (covered + `PARTIAL_CREDIT` × partial) / key points. `PARTIAL_CREDIT` defaults to 0.5.
 - **Filler target** (`FILLER_TARGET_MODE`):
   - `absolute` (default): at most `TARGET_MAX_FILLERS_PER_MIN` (4).
