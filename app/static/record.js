@@ -88,12 +88,18 @@ submitButton.addEventListener("click", async () => {
 
   try {
     const response = await fetch(`/readings/${readingId}/attempts`, { method: "POST", body: form });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || data.detail || `HTTP ${response.status}`);
+    // A crash on the server returns plain text, not JSON: still show a clear message.
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || data.detail ||
+        `The server had a problem (HTTP ${response.status}). Please try again in a minute.`);
+    }
     window.location.href = data.url;
   } catch (err) {
     statusLine.textContent = "";
-    showError("Upload failed: " + err.message);
+    showError(err.message.startsWith("Failed to fetch")
+      ? "Couldn't reach the Retell server. Is it still running?"
+      : err.message);
     submitButton.disabled = false;
     startButton.disabled = false;
   }

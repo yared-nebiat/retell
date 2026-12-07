@@ -203,6 +203,17 @@ def list_attempts(conn, reading_id):
     return [dict(row, result=json.loads(row["result_json"]) if row["result_json"] else {}) for row in rows]
 
 
+def find_duplicate_attempt(conn, reading_id, audio_sha256):
+    """The latest attempt of this reading with the same audio, ignoring attempts that ended
+    in "error" (resubmitting after an API failure is a retry, not a duplicate). None if none."""
+    return conn.execute(
+        "SELECT id, attempt_number, created_at FROM attempts"
+        " WHERE reading_id = ? AND audio_sha256 = ? AND status != 'error'"
+        " ORDER BY attempt_number DESC LIMIT 1",
+        (reading_id, audio_sha256),
+    ).fetchone()
+
+
 def attempt_history(conn, reading_id):
     """What stage 10 needs about earlier attempts, oldest first."""
     history = []
