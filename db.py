@@ -155,6 +155,38 @@ def list_key_point_versions(conn, reading_id):
     ).fetchall()
 
 
+# --- Attempts ---------------------------------------------------------------
+
+def next_attempt_number(conn, reading_id):
+    """1 for a reading's first attempt, then 2, 3, ... (every submission counts)."""
+    row = conn.execute("SELECT COALESCE(MAX(attempt_number), 0) + 1 AS n FROM attempts"
+                       " WHERE reading_id = ?", (reading_id,)).fetchone()
+    return row["n"]
+
+
+def create_attempt(conn, reading_id, attempt_number, result, audio_path, audio_sha256):
+    """Store one attempt and its result (the same dict the CLI writes to result.json)."""
+    cursor = conn.execute(
+        "INSERT INTO attempts (reading_id, attempt_number, run_id, key_point_version, audio_path,"
+        " audio_sha256, status, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (reading_id, attempt_number, result["run_id"], result["key_point_version"], audio_path,
+         audio_sha256, result["status"], json.dumps(result, ensure_ascii=False), now()),
+    )
+    return cursor.lastrowid
+
+
+def get_attempt(conn, attempt_id):
+    return conn.execute("SELECT * FROM attempts WHERE id = ?", (attempt_id,)).fetchone()
+
+
+def list_attempts(conn, reading_id):
+    return conn.execute(
+        "SELECT id, attempt_number, status, created_at, run_id FROM attempts"
+        " WHERE reading_id = ? ORDER BY attempt_number DESC",
+        (reading_id,),
+    ).fetchall()
+
+
 # --- Traces -----------------------------------------------------------------
 
 def list_traces_for_reading(conn, reading_id):

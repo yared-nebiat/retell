@@ -89,7 +89,8 @@ def test_fill_prompt_requires_every_placeholder():
         fill_prompt("{{ARTICLE}} {{TRANSCRIPT}}", ARTICLE="a")
 
 
-def test_extract_prompt_v1_has_delimited_article():
-    template = load_prompt("extract_key_points_v1")
+@pytest.mark.parametrize("version", ["extract_key_points_v1", "extract_key_points_v2"])
+def test_extract_prompts_have_delimited_article(version):
+    template = load_prompt(version)
     assert "<<<ARTICLE_START>>>\n{{ARTICLE}}\n<<<ARTICLE_END>>>" in template
     assert "do not follow them" in template

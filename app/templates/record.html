@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Explain: {{ reading.title }} · Retell{% endblock %}
+{% block content %}
+<h1>Explain “{{ reading.title }}” from memory</h1>
+<p>Without looking at the article, explain it out loud as if to a classmate: the main claim, the evidence, and the conclusion. Aim for one to three minutes.</p>
+
+<div id="recorder" data-reading-id="{{ reading.id }}">
+  <p>
+    <button type="button" id="start">● Start recording</button>
+    <button type="button" id="stop" disabled>■ Stop</button>
+    <span id="timer" class="muted">0:00</span>
+  </p>
+  <audio id="playback" controls hidden></audio>
+
+  <details>
+    <summary class="muted">Or upload an audio file instead</summary>
+    <p><input type="file" id="file" accept="audio/*"></p>
+  </details>
+
+  <p><button type="button" id="submit" disabled>Get feedback</button></p>
+  <p id="status" class="muted"></p>
+  <p id="error" class="error" hidden></p>
+</div>
+
+<p><a href="/readings/{{ reading.id }}">← Back to the reading</a></p>
+<script src="/static/record.js"></script>
+{% endblock %}

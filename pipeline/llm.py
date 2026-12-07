@@ -107,3 +107,35 @@ def call_llm(cfg, prompt, schema):
         call["error"] = f"Gemini returned output that is not valid JSON: {err}"
         raise LLMError(call["error"], call) from err
     return parsed, call
+
+
+def run_llm_stage(name, prompt_version, prompt, schema, cfg, inputs):
+    """Run one LLM stage's call and build its trace record.
+
+    Returns (parsed_json, stage_record). parsed_json is None if the call failed;
+    stage_record["error"] then says why. The calling stage validates the parsed
+    JSON and fills in stage_record["parsed_output"] and ["warnings"].
+    """
+    started = time.monotonic()
+    stage = {
+        "stage": name,
+        "prompt_version": prompt_version,
+        "inputs": inputs,
+        "prompt": prompt,
+        "raw_output": None,
+        "parsed_output": None,
+        "warnings": [],
+        "retries": [],
+        "error": None,
+        "duration_sec": None,
+    }
+    parsed = None
+    try:
+        parsed, call = call_llm(cfg, prompt, schema)
+    except LLMError as err:
+        call = err.call
+    stage["raw_output"] = call["raw_output"]
+    stage["retries"] = call["retries"]
+    stage["error"] = call["error"]
+    stage["duration_sec"] = round(time.monotonic() - started, 2)
+    return parsed, stage
