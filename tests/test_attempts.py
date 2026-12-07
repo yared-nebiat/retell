@@ -69,7 +69,8 @@ def test_full_run_gives_feedback_and_complete_trace(app_env, fake_deepgram, fake
     assert trace["status"] == "feedback"
     assert [s["stage"] for s in trace["stages"]] == [
         "transcribe", "guard_checks", "guard_topic", "classify_fillers", "delivery_metrics",
-        "content_check", "verify", "structure_feedback", "compose_feedback"]
+        "content_check", "verify", "structure_feedback", "compose_feedback", "schedule_next"]
+    assert result["schedule"]["counted"] is True                       # stage 10 ran
     classify = trace["stages"][3]["parsed_output"]
     assert classify["method"] == "word_list"
     assert [f["source"] for f in classify["fillers"]] == ["word_list", "word_list"]
@@ -201,7 +202,7 @@ def test_upload_runs_pipeline_and_shows_feedback(client, app_env, fake_deepgram,
     assert SPEECH in page                                              # transcript shown
 
     reading_page = client.get("/readings/1").text
-    assert 'href="/attempts/1">Attempt 1</a>' in reading_page
+    assert 'href="/attempts/1">Attempt 1 · ' in reading_page
 
     assert len(list((app_env / "recordings").iterdir())) == 1          # audio saved
 

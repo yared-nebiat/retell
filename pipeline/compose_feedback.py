@@ -41,6 +41,14 @@ def content_lines(content):
     return lines
 
 
+def filler_target_text(fillers_target, cfg):
+    """Absolute mode keeps the baseline wording; improvement mode says what it's based on."""
+    if fillers_target is None or fillers_target["mode"] == "absolute":
+        limit = fillers_target["max_per_min"] if fillers_target else cfg.TARGET_MAX_FILLERS_PER_MIN
+        return f"target at most {limit:g} per minute"
+    return f"target at most {fillers_target['max_per_min']:g} per minute, {fillers_target['basis']}"
+
+
 def filler_label(cfg):
     """Which words were counted as fillers, so the number can be read correctly."""
     label = ", ".join(cfg.FILLER_WORDS)
@@ -49,7 +57,7 @@ def filler_label(cfg):
     return label
 
 
-def delivery_lines(delivery, cfg):
+def delivery_lines(delivery, cfg, fillers_target=None):
     lines = []
     if delivery["wpm"] is not None:
         lines.append(f"Pace: {delivery['wpm']:.0f} words per minute "
@@ -61,8 +69,7 @@ def delivery_lines(delivery, cfg):
 
     filler_line = f"Filler words ({filler_label(cfg)}): {delivery['filler_count']}"
     if delivery["fillers_per_min"] is not None:
-        filler_line += (f" ({delivery['fillers_per_min']:.1f} per minute; "
-                        f"target at most {cfg.TARGET_MAX_FILLERS_PER_MIN:g} per minute)")
+        filler_line += f" ({delivery['fillers_per_min']:.1f} per minute; {filler_target_text(fillers_target, cfg)})"
     lines.append(filler_line + ".")
 
     pauses = delivery["long_pauses"]
@@ -79,7 +86,7 @@ def structure_lines(structure_note):
     return [structure_note] if structure_note else ["Not assessed yet."]
 
 
-def compose_feedback(content, delivery, structure_note, cfg):
+def compose_feedback(content, delivery, structure_note, cfg, fillers_target=None):
     """Run stage 9. Returns (feedback, stage_record).
 
     feedback = {"content": [lines], "delivery": [lines], "structure": [lines], "text": str}
@@ -87,7 +94,7 @@ def compose_feedback(content, delivery, structure_note, cfg):
     started = time.monotonic()
     feedback = {
         "content": content_lines(content),
-        "delivery": delivery_lines(delivery, cfg),
+        "delivery": delivery_lines(delivery, cfg, fillers_target),
         "structure": structure_lines(structure_note),
     }
     feedback["text"] = "\n\n".join(
@@ -96,7 +103,8 @@ def compose_feedback(content, delivery, structure_note, cfg):
     )
     stage = {
         "stage": "compose_feedback",
-        "inputs": "outputs of content_check, verify, delivery_metrics, structure_feedback",
+        "inputs": {"from": "outputs of content_check, verify, delivery_metrics, structure_feedback",
+                   "filler_target": fillers_target},
         "parsed_output": feedback,
         "error": None,
         "duration_sec": round(time.monotonic() - started, 3),
