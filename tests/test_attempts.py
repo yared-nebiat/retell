@@ -59,9 +59,12 @@ def test_full_run_gives_feedback_and_complete_trace(app_env, fake_deepgram, fake
     trace = read_trace(app_env, result["run_id"])
     assert trace["status"] == "feedback"
     assert [s["stage"] for s in trace["stages"]] == [
-        "transcribe", "guard_checks", "guard_topic", "delivery_metrics", "classify_fillers",
+        "transcribe", "guard_checks", "guard_topic", "classify_fillers", "delivery_metrics",
         "content_check", "verify", "structure_feedback", "compose_feedback"]
-    assert trace["stages"][4]["skipped"] is True
+    classify = trace["stages"][3]["parsed_output"]
+    assert classify["method"] == "word_list"
+    assert [f["source"] for f in classify["fillers"]] == ["word_list", "word_list"]
+    assert trace["stages"][6]["skipped"] is True                       # verify is still a stub
     assert trace["transcription_cache_used"] is False
     assert "DEEPGRAM_API_KEY" not in trace["config"]
 

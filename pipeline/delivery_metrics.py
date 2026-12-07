@@ -9,6 +9,8 @@ Rules (CLAUDE.md decisions 12-14):
   (overlapping timestamps) counts as 0.
 - A long pause is a gap strictly greater than PAUSE_THRESHOLD_SEC.
 - Fillers count toward WPM only if WPM_INCLUDES_FILLERS is true.
+- This stage is the single place fillers are counted. It uses the is_filler
+  labels set by transcribe (word list) and classify_fillers, which runs first.
 """
 
 import time
@@ -79,7 +81,8 @@ def compute_delivery_metrics(words, pause_threshold_sec, wpm_includes_fillers):
         "filler_count": len(fillers),
         "fillers_per_min": per_minute(len(fillers), speaking_time),
         "filler_counts_by_word": dict(Counter(normalize_word(w["word"]) for w in fillers)),
-        "fillers": [{"word": w["punctuated_word"], "start": round(w["start"], 2)} for w in fillers],
+        "fillers": [{"word": w["punctuated_word"], "start": round(w["start"], 2),
+                     "source": w.get("filler_source")} for w in fillers],
         "pause_threshold_sec": pause_threshold_sec,
         "long_pauses": find_pauses(words, pause_threshold_sec),
         "pace_by_segment": pace_by_segment(counted, start, speaking_time) if words else [],

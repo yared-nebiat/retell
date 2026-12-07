@@ -1,8 +1,11 @@
 """Runs the pipeline stages for one attempt, in a fixed order, and writes the trace.
 
-    2 transcribe -> 3 guard_checks (+ guard_topic) -> 4 delivery_metrics
-    -> 5 classify_fillers -> 6 content_check -> 7 verify -> 8 structure_feedback
+    2 transcribe -> 3 guard_checks (+ guard_topic) -> 5 classify_fillers
+    -> 4 delivery_metrics -> 6 content_check -> 7 verify -> 8 structure_feedback
     -> 9 compose_feedback
+
+classify_fillers runs before delivery_metrics (decision 42): it only labels
+filler words, and delivery_metrics is the single place they are counted.
 
 (Stage 1, extract_key_points, runs earlier, when the article is added.
 Stage 10, schedule_next, comes in Milestone 6.)
@@ -20,11 +23,12 @@ for every run, whatever the status.
 import traceback
 
 from pipeline import tracing
+from pipeline.classify_fillers import classify_fillers
 from pipeline.compose_feedback import compose_feedback
 from pipeline.content_check import content_check
 from pipeline.delivery_metrics import delivery_metrics
 from pipeline.guard_checks import check_length, check_topic
-from pipeline.stubs import classify_fillers, structure_feedback, verify
+from pipeline.stubs import structure_feedback, verify
 from pipeline.transcribe import transcribe
 
 
@@ -68,10 +72,10 @@ def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content
                       f"This explanation doesn't seem to be about this article. {reason}",
                       transcript=transcript)
 
-    delivery, stage = delivery_metrics(transcript["words"], cfg)
+    transcript, stage = classify_fillers(transcript, cfg)
     stages.append(stage)
 
-    transcript, stage = classify_fillers(transcript, cfg)
+    delivery, stage = delivery_metrics(transcript["words"], cfg)
     stages.append(stage)
 
     content, stage = content_check(transcript["transcript"], key_points, article_text, cfg)

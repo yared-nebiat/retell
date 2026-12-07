@@ -5,7 +5,7 @@ from pipeline.delivery_metrics import compute_delivery_metrics, find_pauses, pac
 
 def w(word, start, end, filler=False):
     return {"word": word.lower(), "punctuated_word": word, "start": start, "end": end,
-            "confidence": 1.0, "is_filler": filler}
+            "confidence": 1.0, "is_filler": filler, "filler_source": "word_list" if filler else None}
 
 
 def metrics(words, threshold=2.0, include_fillers=False):
@@ -46,7 +46,7 @@ def test_filler_count_rate_and_locations():
     assert m["filler_count"] == 3
     assert m["fillers_per_min"] == 3.0          # 3 fillers in 60 s
     assert m["filler_counts_by_word"] == {"um": 2, "uh": 1}
-    assert m["fillers"][0] == {"word": "Um,", "start": 0.0}
+    assert m["fillers"][0] == {"word": "Um,", "start": 0.0, "source": "word_list"}
 
 
 def test_empty_and_single_word_transcripts_do_not_divide_by_zero():

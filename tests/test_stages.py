@@ -30,6 +30,7 @@ def test_transcribe_parses_words_and_marks_fillers(app_env, fake_deepgram):
     transcript, stage = transcribe(b"audio", "audio/webm", load_config())
     assert transcript["duration_sec"] == 46.5
     assert [w["is_filler"] for w in transcript["words"]] == [True, False, True]
+    assert [w["filler_source"] for w in transcript["words"]] == ["word_list", None, "word_list"]
     assert transcript["words"][0]["punctuated_word"] == "Um,"
     assert stage["request_params"] == {"model": "nova-3", "filler_words": "true", "punctuate": "true"}
     assert stage["cache_used"] is False
@@ -176,3 +177,26 @@ def test_compose_feedback_only_restates_earlier_stages():
     assert 'Long pauses (over 2 s): 2: 3.0 s after "a." (0:01), 55.5 s after "a." (0:04).' in text
     assert "STRUCTURE\nNot assessed yet." in text
     assert stage["error"] is None
+
+
+# --- stage 5: classify fillers ---
+
+def test_classify_fillers_keeps_word_list_labels_when_flag_off(app_env, fake_deepgram):
+    from pipeline.classify_fillers import classify_fillers
+    fake_deepgram(deepgram_response([("um", 0, 1), ("like", 1, 2), ("uh", 2, 3)]))
+    transcript, _ = transcribe(b"x", "audio/webm", load_config())
+    same, stage = classify_fillers(transcript, load_config())
+    assert same is transcript
+    assert stage["parsed_output"] == {"method": "word_list", "fillers": [
+        {"word": "um", "start": 0, "source": "word_list"}, {"word": "uh", "start": 2, "source": "word_list"}]}
+    assert stage["warnings"] == []
+
+
+def test_classify_fillers_flag_on_warns_until_milestone_4(app_env, fake_deepgram):
+    from pipeline.classify_fillers import classify_fillers
+    fake_deepgram(deepgram_response([("um", 0, 1)]))
+    cfg = load_config({"FILLER_CLASSIFIER_ENABLED": "true"})
+    transcript, _ = transcribe(b"x", "audio/webm", cfg)
+    _, stage = classify_fillers(transcript, cfg)
+    assert "Milestone 4" in stage["warnings"][0]
+    assert stage["parsed_output"]["method"] == "word_list"

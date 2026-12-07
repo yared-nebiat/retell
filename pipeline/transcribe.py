@@ -4,7 +4,8 @@ audio bytes -> transcript text plus a list of words, each with start, end,
 confidence, and an is_filler flag.
 
 Deepgram has no filler field (Milestone 0), so is_filler is set here by matching
-each word against config FILLER_WORDS. filler_words=true is still sent to
+each word against config FILLER_WORDS (filler_source = "word_list"). Stage 5,
+classify_fillers, may relabel words later. filler_words=true is still sent to
 Deepgram, because without it "um"/"uh" are dropped from the transcript.
 
 send_to_deepgram() is the only function that talks to Deepgram. Tests replace it.
@@ -73,6 +74,7 @@ def parse_deepgram_response(response, filler_words):
             "end": w["end"],
             "confidence": w["confidence"],
             "is_filler": normalize_word(w["word"]) in fillers,
+            "filler_source": "word_list" if normalize_word(w["word"]) in fillers else None,
         }
         for w in alternative.get("words", [])
     ]
