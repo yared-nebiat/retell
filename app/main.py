@@ -5,6 +5,8 @@ Run from the project root:
 
 Pages:
     /                                  list of readings
+    /review                            what's due now, coming up, and complete
+    /readings/{id}/progress            two attempts side by side (default: first vs. latest)
     /readings/new                      paste-article form
     /readings/{id}                     student view (article only, key points hidden) + past attempts
     /readings/{id}/record              record (or upload) an explanation; runs the pipeline
@@ -32,10 +34,12 @@ from pipeline import tracing
 from pipeline.extract_key_points import extract_key_points
 from pipeline.key_points import check_key_points, hash_key_points, normalize_key_points
 from pipeline.orchestrator import run_pipeline
-from app import trace_view
+from pipeline.schedule_next import first_due
+from app import labels, progress, trace_view
 
 APP_DIR = Path(__file__).resolve().parent
 templates = Jinja2Templates(directory=APP_DIR / "templates")
+labels.register(templates)
 
 
 @asynccontextmanager
@@ -94,6 +98,21 @@ def index(request: Request):
     return templates.TemplateResponse(request, "index.html", {"readings": readings})
 
 
+@app.get("/review")
+def review_page(request: Request):
+    """The review list: readings due now, coming up (soonest first), and complete."""
+    cfg = load_config()
+    with db.session(db_path(cfg)) as conn:
+        readings = db.list_readings(conn)
+        last = {r["id"]: (db.list_attempts(conn, r["id"]) or [None])[0] for r in readings}
+    due = [r for r in readings if labels.is_due(r)]
+    upcoming = sorted((r for r in readings if r["status"] != "complete" and not labels.is_due(r)),
+                      key=lambda r: r["next_due_at"])
+    complete = [r for r in readings if r["status"] == "complete"]
+    return templates.TemplateResponse(request, "review.html", {
+        "due": due, "upcoming": upcoming, "complete": complete, "last": last, "demo_mode": cfg.DEMO_MODE})
+
+
 @app.get("/readings/new")
 def new_reading_form(request: Request):
     return templates.TemplateResponse(request, "new_reading.html", {})
@@ -124,8 +143,9 @@ def add_reading(request: Request, title: str = Form(""), article: str = Form("")
         return show_form_again(f"Couldn't extract key points: {stage['error']}", 502, trace["run_id"])
 
     version = hash_key_points(key_points)
+    created_at = db.now()
     with db.session(db_path(cfg)) as conn:
-        reading_id = db.create_reading(conn, title, article)
+        reading_id = db.create_reading(conn, title, article, created_at, first_due(created_at, cfg))
         db.save_key_point_version(conn, reading_id, key_points, version, source="extracted")
 
     trace["reading_id"] = reading_id
@@ -142,8 +162,27 @@ def student_reading(request: Request, reading_id: int):
     with db.session(db_path(cfg)) as conn:
         reading = get_reading_or_404(conn, reading_id)
         attempts = db.list_attempts(conn, reading_id)
-    return templates.TemplateResponse(request, "reading.html",
-                                      {"reading": reading, "attempts": attempts})
+    feedback_attempts = [a for a in attempts if a["status"] == "feedback"]
+    latest_schedule = feedback_attempts[0]["result"].get("schedule") if feedback_attempts else None
+    return templates.TemplateResponse(request, "reading.html", {
+        "reading": reading, "attempts": attempts, "schedule": latest_schedule,
+        "can_compare": len(feedback_attempts) >= 2})
+
+
+@app.get("/readings/{reading_id}/progress")
+def progress_page(request: Request, reading_id: int, a: int | None = None, b: int | None = None):
+    """Two feedback attempts side by side; a and b are attempt numbers (default: first vs. latest)."""
+    cfg = load_config()
+    with db.session(db_path(cfg)) as conn:
+        reading = get_reading_or_404(conn, reading_id)
+        attempts = [x for x in reversed(db.list_attempts(conn, reading_id)) if x["status"] == "feedback"]
+    by_number = {x["attempt_number"]: x for x in attempts}
+    context = {"reading": reading, "attempts": attempts, "comparison": None}
+    if len(attempts) >= 2:
+        first = by_number.get(a, attempts[0])
+        second = by_number.get(b, attempts[-1])
+        context.update(first=first, second=second, comparison=progress.compare(first, second, cfg))
+    return templates.TemplateResponse(request, "progress.html", context)
 
 
 @app.get("/readings/{reading_id}/record")
@@ -188,8 +227,10 @@ def submit_attempt(reading_id: int, audio: UploadFile = File(...)):
         reading = get_reading_or_404(conn, reading_id)
         key_points = db.get_key_points(conn, reading_id, reading["key_point_version"])
         attempt_number = db.next_attempt_number(conn, reading_id)
+        history = db.attempt_history(conn, reading_id)
 
     audio_path, audio_sha256 = save_recording(cfg, audio_bytes, audio.filename)
+    submitted_at = db.now()
     result = run_pipeline(
         cfg,
         article_text=reading["article_text"],
@@ -201,11 +242,16 @@ def submit_attempt(reading_id: int, audio: UploadFile = File(...)):
         attempt_number=attempt_number,
         audio={"path": audio_path, "sha256": audio_sha256, "bytes": len(audio_bytes),
                "content_type": content_type, "filename": audio.filename},
+        previous_attempts=history,
+        now=submitted_at,
     )
 
+    schedule = result["schedule"]
     with db.session(db_path(cfg)) as conn:
         attempt_id = db.create_attempt(conn, reading_id, attempt_number, result,
-                                       audio_path, audio_sha256)
+                                       audio_path, audio_sha256, submitted_at)
+        if schedule:  # only feedback attempts move the schedule (decision 4)
+            db.update_reading_schedule(conn, reading_id, schedule["next_due_at"], schedule["complete"])
     return {"url": f"/attempts/{attempt_id}", "status": result["status"]}
 
 

@@ -104,13 +104,19 @@ def now():
 
 # --- Readings ---------------------------------------------------------------
 
-def create_reading(conn, title, article_text):
+def create_reading(conn, title, article_text, created_at=None, next_due_at=None):
     """Insert a reading and return its id. Key points are added separately."""
     cursor = conn.execute(
-        "INSERT INTO readings (title, article_text, created_at) VALUES (?, ?, ?)",
-        (title, article_text, now()),
+        "INSERT INTO readings (title, article_text, created_at, next_due_at) VALUES (?, ?, ?, ?)",
+        (title, article_text, created_at or now(), next_due_at),
     )
     return cursor.lastrowid
+
+
+def update_reading_schedule(conn, reading_id, next_due_at, complete):
+    """Set when the reading is next due, or mark it complete (no due date)."""
+    conn.execute("UPDATE readings SET next_due_at = ?, status = ? WHERE id = ?",
+                 (None if complete else next_due_at, "complete" if complete else "active", reading_id))
 
 
 def get_reading(conn, reading_id):
@@ -164,13 +170,21 @@ def next_attempt_number(conn, reading_id):
     return row["n"]
 
 
-def create_attempt(conn, reading_id, attempt_number, result, audio_path, audio_sha256):
-    """Store one attempt and its result (the same dict the CLI writes to result.json)."""
+def create_attempt(conn, reading_id, attempt_number, result, audio_path, audio_sha256, created_at=None):
+    """Store one attempt and its result (the same dict the CLI writes to result.json).
+
+    meets_targets and next_due_at come from stage 10 (result["schedule"]); both are
+    NULL for attempts that weren't counted (status other than feedback).
+    """
+    schedule = result.get("schedule")
     cursor = conn.execute(
         "INSERT INTO attempts (reading_id, attempt_number, run_id, key_point_version, audio_path,"
-        " audio_sha256, status, result_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " audio_sha256, status, meets_targets, result_json, next_due_at, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (reading_id, attempt_number, result["run_id"], result["key_point_version"], audio_path,
-         audio_sha256, result["status"], json.dumps(result, ensure_ascii=False), now()),
+         audio_sha256, result["status"], int(schedule["meets_targets"]) if schedule else None,
+         json.dumps(result, ensure_ascii=False), schedule["next_due_at"] if schedule else None,
+         created_at or now()),
     )
     return cursor.lastrowid
 
@@ -180,11 +194,23 @@ def get_attempt(conn, attempt_id):
 
 
 def list_attempts(conn, reading_id):
-    return conn.execute(
-        "SELECT id, attempt_number, status, created_at, run_id FROM attempts"
-        " WHERE reading_id = ? ORDER BY attempt_number DESC",
+    """Newest first, with the stored result (as `result`, a dict)."""
+    rows = conn.execute(
+        "SELECT id, attempt_number, status, meets_targets, next_due_at, created_at, run_id, result_json"
+        " FROM attempts WHERE reading_id = ? ORDER BY attempt_number DESC",
         (reading_id,),
     ).fetchall()
+    return [dict(row, result=json.loads(row["result_json"]) if row["result_json"] else {}) for row in rows]
+
+
+def attempt_history(conn, reading_id):
+    """What stage 10 needs about earlier attempts, oldest first."""
+    history = []
+    for a in reversed(list_attempts(conn, reading_id)):
+        delivery = a["result"].get("delivery_metrics") or {}
+        history.append({"attempt_number": a["attempt_number"], "status": a["status"],
+                        "meets_targets": a["meets_targets"], "fillers_per_min": delivery.get("fillers_per_min")})
+    return history
 
 
 # --- Traces -----------------------------------------------------------------
@@ -198,7 +224,7 @@ TRACE_SUMMARY_COLUMNS = (
 
 def list_traces_for_reading(conn, reading_id):
     return conn.execute(
-        f"SELECT {TRACE_SUMMARY_COLUMNS} FROM traces WHERE reading_id = ? ORDER BY created_at DESC",
+        f"SELECT {TRACE_SUMMARY_COLUMNS} FROM traces WHERE reading_id = ? ORDER BY created_at DESC, rowid DESC",
         (reading_id,),
     ).fetchall()
 
@@ -219,7 +245,7 @@ def list_traces(conn, tag=None, status=None, kind=None, limit=500):
     sql = f"SELECT {TRACE_SUMMARY_COLUMNS} FROM traces"
     if where:
         sql += " WHERE " + " AND ".join(where)
-    sql += " ORDER BY created_at DESC, run_id DESC LIMIT ?"
+    sql += " ORDER BY created_at DESC, rowid DESC LIMIT ?"
     return conn.execute(sql, params + [limit]).fetchall()
 
 

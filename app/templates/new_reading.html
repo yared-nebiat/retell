@@ -5,7 +5,7 @@
 <p>Paste the article you've read. Come back tomorrow to explain it from memory.</p>
 
 {% if error %}
-<p class="error">{{ error }}{% if run_id %} (trace: <code>{{ run_id }}</code>){% endif %}</p>
+<p class="error">{{ error }}{% if run_id %} <a class="dev" href="/trace/{{ run_id }}">developer view</a>{% endif %}</p>
 {% endif %}
 
 <form method="post" action="/readings" onsubmit="this.querySelector('button').disabled = true; this.querySelector('button').textContent = 'Reading the article…';">
