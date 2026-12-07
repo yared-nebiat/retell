@@ -5,6 +5,7 @@ date, focus areas.
 
 Targets (config):
     coverage   (covered + PARTIAL_CREDIT * partial) / key points >= TARGET_COVERAGE_PCT
+    accuracy   no wrong claims (nothing said that contradicts the article)
     fillers    per minute <= the filler target (see filler_target)
     pace       TARGET_MIN_WPM <= WPM <= TARGET_MAX_WPM
 
@@ -76,10 +77,12 @@ def filler_target(cfg, previous_attempts):
 def check_targets(content, delivery, fillers_target, cfg):
     """Returns {"met": bool, "checks": [{"name", "value", "target", "met"}]}."""
     coverage = coverage_pct(content["counts"], cfg.PARTIAL_CREDIT)
+    wrong_claims = len(content["wrong_claims"])
     wpm, fillers = delivery["wpm"], delivery["fillers_per_min"]
     checks = [
         {"name": "coverage", "value": coverage, "target": f">= {cfg.TARGET_COVERAGE_PCT:g}%",
          "met": coverage is not None and coverage >= cfg.TARGET_COVERAGE_PCT},
+        {"name": "wrong_claims", "value": wrong_claims, "target": "0", "met": wrong_claims == 0},
         {"name": "fillers", "value": fillers, "target": f"<= {fillers_target['max_per_min']:g} per minute",
          "met": fillers is not None and fillers <= fillers_target["max_per_min"]},
         {"name": "pace", "value": wpm, "target": f"{cfg.TARGET_MIN_WPM:g}-{cfg.TARGET_MAX_WPM:g} WPM",
@@ -89,12 +92,16 @@ def check_targets(content, delivery, fillers_target, cfg):
 
 
 def focus_areas(content, targets):
-    """What to work on next: key points not fully covered, then delivery targets missed."""
+    """What to work on next: key points not fully covered, things said that contradict the
+    article, then delivery targets missed."""
     focus = [{"kind": "key_point", "key_point_id": v["key_point_id"], "text": v["key_point_text"],
               "verdict": v["verdict"]}
              for v in content["verdicts"] if v["verdict"] != "covered"]
+    focus += [{"kind": "wrong_claim",
+               "text": f'You said "{c["transcript_excerpt"]}", but the article says "{c["article_passage"]}"'}
+              for c in content["wrong_claims"]]
     focus += [{"kind": c["name"], "text": f"{c['name']}: {c['value']} (target {c['target']})"}
-              for c in targets["checks"] if not c["met"] and c["name"] != "coverage"]
+              for c in targets["checks"] if not c["met"] and c["name"] not in ("coverage", "wrong_claims")]
     return focus
 
 

@@ -43,9 +43,23 @@ def test_check_targets_reports_each_check():
     cfg = load_config()
     target = filler_target(cfg, [])
     result = check_targets(content(covered=4, partial=1), delivery(wpm=180, fillers_per_min=3), target, cfg)
-    assert {c["name"]: c["met"] for c in result["checks"]} == {"coverage": True, "fillers": True, "pace": False}
+    assert {c["name"]: c["met"] for c in result["checks"]} == {"coverage": True, "wrong_claims": True,
+                                                                "fillers": True, "pace": False}
     assert result["met"] is False
     assert result["checks"][0]["value"] == 90.0
+
+
+def test_a_wrong_claim_blocks_meeting_the_targets():
+    cfg = load_config()
+    with_claim = dict(content(), wrong_claims=[{"transcript_excerpt": "it was 2015", "article_passage": "in 2013",
+                                                "explanation": "Wrong year."}])
+    schedule, _ = schedule_next([], with_claim, delivery(), filler_target(cfg, []), NOW, cfg)
+    assert schedule["meets_targets"] is False
+    check = next(c for c in schedule["targets"]["checks"] if c["name"] == "wrong_claims")
+    assert (check["value"], check["met"]) == (1, False)
+    assert schedule["focus"] == [{"kind": "wrong_claim",
+                                  "text": 'You said "it was 2015", but the article says "in 2013"'}]
+    assert schedule["gap"] == 1.0                                 # not met: repeat the first gap
 
 
 # --- filler target modes ---

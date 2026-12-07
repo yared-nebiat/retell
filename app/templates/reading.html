@@ -8,7 +8,7 @@
 {% if schedule and schedule.focus %}
 <div class="focus">
   <p>Next time, focus on:</p>
-  <ul>{% for f in schedule.focus %}<li>{% if f.kind == "key_point" %}{{ f.text }} <span class="muted">({{ "partly covered" if f.verdict == "partial" else "missed" }} last time)</span>{% else %}{{ f.text }}{% endif %}</li>{% endfor %}</ul>
+  <ul>{% for f in schedule.focus %}<li>{% if f.kind == "key_point" %}{{ f.text }} <span class="muted">({{ "partly covered" if f.verdict == "partial" else "missed" }} last time)</span>{% elif f.kind == "wrong_claim" %}{{ f.text }} <span class="muted">(contradicts the article)</span>{% else %}{{ f.text }}{% endif %}</li>{% endfor %}</ul>
 </div>
 {% endif %}
 

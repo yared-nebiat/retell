@@ -15,7 +15,7 @@
   <ul class="feedback">{% for line in result.feedback.structure %}<li>{{ line }}</li>{% endfor %}</ul>
 
   {% if result.schedule %}
-  {% set names = {"coverage": "Key point coverage", "fillers": "Filler words per minute", "pace": "Pace (words per minute)"} %}
+  {% set names = {"coverage": "Key point coverage", "wrong_claims": "Things that contradict the article", "fillers": "Filler words per minute", "pace": "Pace (words per minute)"} %}
   <h2>Targets</h2>
   <table>
     <tr><th>Target</th><th>You</th><th>Goal</th><th></th></tr>
