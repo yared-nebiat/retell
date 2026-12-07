@@ -72,7 +72,7 @@ Within the decisions log, newer entries win over older ones.
 
 ### 2026-12-06 (Milestone 3: builder choices, open to review)
 31. **Stage 3 is two trace records:** `guard_checks` (code: duration and non-filler word count) and `guard_topic` (LLM, prompt `guard_topic_v1`), which runs only if the code checks pass. `guard_topic` answers false only when the transcript is clearly about something else; a poor or partly wrong explanation is still on topic.
-32. **Stage order as in the brief:** delivery_metrics (4) runs before classify_fillers (5). Open question for Milestone 4: once the classifier is real, delivery metrics should probably use its result (run 5 before 4, or recount after 5).
+32. ~~Stage order as in the brief: delivery_metrics (4) before classify_fillers (5).~~ Superseded by decision 42.
 33. **Stubs:** classify_fillers, verify, and structure_feedback live in `pipeline/stubs.py` until Milestone 4; they pass data through and write a `skipped` trace record, so every trace lists all stages in order.
 34. **Content check validation:** a missing verdict or a verdict outside covered/partial/missed is an error (status `error`). Unknown/duplicate key point ids, missing evidence, and excerpts not found in the transcript or article are warnings in the trace. The key points sent to the prompt include their supporting quotes.
 35. **Loose text matching** (`pipeline/text.py`) ignores case, punctuation, quote style, and whitespace. It's used for key point quotes (slightly more lenient than in M2: punctuation no longer matters) and content check excerpts.
@@ -82,4 +82,10 @@ Within the decisions log, newer entries win over older ones.
 39. **Unexpected exceptions** inside the pipeline are caught, recorded with a traceback in the trace (`error`), and shown as status `error`; they are never silent.
 40. **`save_trace` creates the tables if needed**, so the pipeline can run (e.g. from the CLI) before the web app has ever started.
 41. **No Deepgram retries** for now; a failed call ends the run with status `error`. Revisit in Milestone 7 if needed.
+
+### 2026-12-06 (user decisions after Milestone 3 review)
+42. **classify_fillers runs before delivery_metrics.** The classifier only labels tokens; delivery_metrics is the single counter. With `FILLER_CLASSIFIER_ENABLED=false`, labels come from `FILLER_WORDS` (set in transcribe). Every word has a `filler_source` (`word_list` now, `classifier` from Milestone 4), and the trace shows each filler's source. The guard checks, which run earlier, count non-filler words using the word-list labels.
+43. **Extraction prompt v2 approved** and merged into develop. **v3 (article title placeholder) deferred:** listed in README "Known limitations / later"; not built now.
+44. **Real API smoke tests:** up to 5 real API calls per milestone, using only `data/recordings/m0_test.m4a` and throwaway articles (e.g. `data/m0_matching_article.txt`). The user tests the microphone.
+45. **GitHub remote:** `origin` = https://github.com/yared-nebiat/retell.git.
 

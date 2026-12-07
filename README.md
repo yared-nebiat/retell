@@ -2,7 +2,7 @@
 
 A study tool: paste an article, explain it out loud from memory a day later, and get feedback on content (key points covered, missed, or contradicted) and delivery (fillers, pace, pauses, structure). See `BUILD_BRIEF.md` for the full design and `CLAUDE.md` for the decisions log.
 
-Status: Milestone 3 (record and run the pipeline). The CLI interface and known limitations will be documented here in Milestone 8.
+Status: Milestone 3 (record and run the pipeline). The CLI interface will be documented here in Milestone 8.
 
 ## Setup
 
@@ -54,8 +54,8 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 1. `transcribe`: Deepgram (`filler_words=true`, word timestamps). Fillers are marked with the `FILLER_WORDS` list.
 2. `guard_checks` (code): too short (`MIN_DURATION_SEC`) or too few non-filler words (`MIN_WORDS`) → `cant_assess`.
 3. `guard_topic` (LLM): clearly about a different article → `mismatch`.
-4. `delivery_metrics` (code): WPM, fillers per minute, long pauses (> `PAUSE_THRESHOLD_SEC`), pace by thirds.
-5. `classify_fillers`: stub until Milestone 4.
+4. `classify_fillers`: labels filler words (it doesn't count them). With `FILLER_CLASSIFIER_ENABLED=false` (default) the labels come from `FILLER_WORDS`; each filler records its label source in the trace. The LLM classifier comes in Milestone 4.
+5. `delivery_metrics` (code): the single place fillers are counted. WPM, fillers per minute, long pauses (> `PAUSE_THRESHOLD_SEC`), pace by thirds.
 6. `content_check` (LLM): covered / partial / missed per key point with transcript evidence, plus wrong claims.
 7. `verify`: stub until Milestone 4.
 8. `structure_feedback`: stub until Milestone 4.
@@ -76,3 +76,13 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 ## Scripts
 
 - `python scripts/transcribe_test.py <audio>`: Milestone 0 feasibility check. Sends one file to Deepgram with filler words off and on and prints both results (uses Deepgram credit).
+- `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs key point extraction with several prompt versions (default v1 and v2) on the same article and prints them side by side. One real Gemini call per version; each writes a trace tagged `compare/extract`.
+
+## Known limitations / later
+
+- **Deepgram undercounts um/uh.** In the Milestone 0 test it caught 2 of 5 clearly spoken fillers, so filler counts are probably too low. Known baseline weakness; possible post-baseline experiment.
+- **Key point extraction doesn't see the article title** (later: prompt v3). Stage 1 is given only the article body, but the title often states the headline fact. In the M2 test article, v1 and v2 both missed the headline counts. A v3 prompt with a `{{TITLE}}` placeholder would need the title passed to stage 1, and a way for the CLI's `--article` file to supply one (e.g. its first line). Not built.
+- **Gemini free tier:** rate limits can slow or fail runs (calls are retried with backoff and every retry is in the trace; `LLM_CALL_DELAY_SEC` adds a pause between calls). Google's free-tier terms allow it to use submitted content, which here means articles and transcripts of students' explanations.
+- **LLM output varies between runs** even at temperature 0. LLM results are not cached on purpose (decision 6).
+
+(The full list is completed in Milestone 8.)
