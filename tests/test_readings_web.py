@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from google.genai import errors
 
 from app.main import app
+from config import Config
 
 ARTICLE = ("Students reread because it feels productive. It is a mirage. "
            "A 2013 review rated study techniques. Practice testing came out on top. "
@@ -62,7 +63,7 @@ def test_add_reading_writes_trace(client, fake_gemini, app_env):
     assert trace["kind"] == "extract_key_points"
     assert trace["status"] == "ok"
     assert trace["reading_id"] == 1
-    assert trace["prompt_versions"] == {"extract_key_points": "extract_key_points_v1"}
+    assert trace["prompt_versions"] == {"extract_key_points": Config().PROMPT_EXTRACT_KEY_POINTS}
     assert "GEMINI_API_KEY" not in trace["config"]
     [stage] = trace["stages"]
     assert stage["prompt"].startswith("You extract the key points")

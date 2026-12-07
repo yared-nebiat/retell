@@ -39,7 +39,7 @@ class Config:
     LLM_CALL_DELAY_SEC: float = 0.0  # optional pause before every LLM call
 
     # --- Prompt versions (file names in prompts/, without .txt) ---
-    PROMPT_EXTRACT_KEY_POINTS: str = "extract_key_points_v1"
+    PROMPT_EXTRACT_KEY_POINTS: str = "extract_key_points_v2"
     PROMPT_GUARD_TOPIC: str = "guard_topic_v1"
     PROMPT_CLASSIFY_FILLERS: str = "classify_fillers_v1"
     PROMPT_CONTENT_CHECK: str = "content_check_v1"
