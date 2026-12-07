@@ -7,7 +7,8 @@ import pytest
 from config import Config, load_config, parse_set_args
 
 
-def test_defaults_when_nothing_is_set():
+def test_defaults_when_nothing_is_set(monkeypatch):
+    monkeypatch.delenv("TRANSCRIPT_CACHE_DIR")   # set to a temp folder for every test in conftest
     cfg = load_config()
     assert cfg == Config()
     assert cfg.PAUSE_THRESHOLD_SEC == 2.0

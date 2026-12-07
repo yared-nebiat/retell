@@ -9,8 +9,17 @@ classify_fillers, may relabel words later. filler_words=true is still sent to
 Deepgram, because without it "um"/"uh" are dropped from the transcript.
 
 send_to_deepgram() is the only function that talks to Deepgram. Tests replace it.
+
+Transcription cache: Deepgram's raw response is saved in TRANSCRIPT_CACHE_DIR,
+keyed by a hash of the audio bytes plus the Deepgram request parameters. Running
+the same audio again with the same settings reuses that response, so it costs no
+Deepgram credit and later stages see exactly the same transcript (Deepgram's
+output varies between calls; see evidence/m3_smoke_test.md). retranscribe=True
+(CLI --retranscribe) skips the lookup and calls Deepgram, then refreshes the
+cached copy. Only transcription is cached, never LLM results (decision 6).
 """
 
+import hashlib
 import json
 import time
 import urllib.error
@@ -19,6 +28,9 @@ import urllib.request
 
 DEEPGRAM_URL = "https://api.deepgram.com/v1/listen"
 REQUEST_TIMEOUT_SEC = 120
+
+
+from config import project_path
 
 
 def deepgram_params(cfg):
@@ -88,34 +100,84 @@ def parse_deepgram_response(response, filler_words):
     }
 
 
-def transcribe(audio_bytes, content_type, cfg):
-    """Run stage 2. Returns (transcript, stage_record); transcript is None on failure."""
+# --- transcription cache ---
+
+def cache_key(audio_bytes, cfg):
+    """sha256 of the audio bytes plus the Deepgram parameters (changing a setting = new entry)."""
+    digest = hashlib.sha256(audio_bytes)
+    digest.update(json.dumps(deepgram_params(cfg), sort_keys=True).encode())
+    return digest.hexdigest()
+
+
+def cache_path(key, cfg):
+    return project_path(cfg.TRANSCRIPT_CACHE_DIR) / f"{key[:32]}.json"
+
+
+def read_cache(key, cfg):
+    """The cached Deepgram response, or None (missing or unreadable file)."""
+    path = cache_path(key, cfg)
+    if not path.exists():
+        return None
+    try:
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        return entry["response"] if entry.get("cache_key") == key else None
+    except (ValueError, KeyError):
+        return None
+
+
+def write_cache(key, response, audio_bytes, cfg):
+    path = cache_path(key, cfg)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    entry = {"cache_key": key, "audio_sha256": hashlib.sha256(audio_bytes).hexdigest(),
+             "request_params": deepgram_params(cfg), "response": response}
+    path.write_text(json.dumps(entry, ensure_ascii=False), encoding="utf-8")
+
+
+# --- the stage ---
+
+def transcribe(audio_bytes, content_type, cfg, retranscribe=False):
+    """Run stage 2. Returns (transcript, stage_record); transcript is None on failure.
+
+    retranscribe=True ignores any cached response and calls Deepgram.
+    """
     started = time.monotonic()
+    key = cache_key(audio_bytes, cfg)
     stage = {
         "stage": "transcribe",
-        "inputs": {"audio_bytes": len(audio_bytes), "content_type": content_type},
+        "inputs": {"audio_bytes": len(audio_bytes), "content_type": content_type,
+                   "retranscribe": retranscribe},
         "request_params": deepgram_params(cfg),
-        "cache_used": False,  # the transcription cache comes in Milestone 8
+        "cache_key": key,
+        "cache_used": False,
         "raw_output": None,
         "parsed_output": None,
         "error": None,
         "duration_sec": None,
     }
 
-    transcript = None
-    if not cfg.DEEPGRAM_API_KEY:
-        stage["error"] = "DEEPGRAM_API_KEY must be set in .env."
-    elif cfg.SIMULATE_TRANSCRIPTION_FAILURE:
+    cached = None if retranscribe else read_cache(key, cfg)
+    if cfg.SIMULATE_TRANSCRIPTION_FAILURE:
         stage["error"] = "Simulated transcription failure (SIMULATE_TRANSCRIPTION_FAILURE=true)."
+    elif cached is not None:
+        stage["cache_used"] = True
+        stage["raw_output"] = cached
+    elif not cfg.DEEPGRAM_API_KEY:
+        stage["error"] = "DEEPGRAM_API_KEY must be set in .env."
     else:
         try:
             stage["raw_output"] = send_to_deepgram(cfg, audio_bytes, content_type)
+        except Exception as err:
+            stage["error"] = describe_error(err)
+
+    transcript = None
+    if stage["raw_output"] is not None:
+        try:
             transcript = parse_deepgram_response(stage["raw_output"], cfg.FILLER_WORDS)
             stage["parsed_output"] = transcript
         except (KeyError, IndexError, TypeError) as err:
             stage["error"] = f"Deepgram's response had an unexpected format: {err!r}"
-        except Exception as err:
-            stage["error"] = describe_error(err)
+        if transcript is not None and not stage["cache_used"]:
+            write_cache(key, stage["raw_output"], audio_bytes, cfg)   # only good responses are cached
 
     stage["duration_sec"] = round(time.monotonic() - started, 2)
     return transcript, stage

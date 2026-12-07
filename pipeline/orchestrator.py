@@ -43,12 +43,13 @@ from pipeline.verify import verify
 
 def run_pipeline(cfg, *, article_text, key_points, key_point_version, audio_bytes,
                  audio_content_type, reading_id=None, attempt_number=None, tag=None, audio=None,
-                 previous_attempts=None, now=None):
+                 previous_attempts=None, now=None, retranscribe=False):
     """Run stages 2-10 for one recording. Returns the result dict (the CLI's result.json).
 
     previous_attempts: this reading's earlier attempts, oldest first, for scheduling
     (see pipeline/schedule_next.py). None or [] means this is the first attempt.
     now: ISO time of the attempt (default: the current time).
+    retranscribe: skip the transcription cache and call Deepgram (CLI --retranscribe).
     """
     trace = tracing.start_trace(cfg, kind="attempt", reading_id=reading_id, tag=tag)
     trace["attempt_number"] = attempt_number
@@ -59,7 +60,7 @@ def run_pipeline(cfg, *, article_text, key_points, key_point_version, audio_byte
     trace["started"] = time.monotonic()
     try:
         return _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type,
-                           previous_attempts or [], now or now_iso())
+                           previous_attempts or [], now or now_iso(), retranscribe)
     except Exception as err:  # a bug, not an API failure: still record it and tell the user
         trace["error"] = traceback.format_exc()
         return finish(cfg, trace, "error", f"Something went wrong while processing the recording ({err}).")
@@ -78,10 +79,10 @@ def prompt_versions(cfg):
 
 
 def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type,
-                previous_attempts, now):
+                previous_attempts, now, retranscribe):
     stages = trace["stages"]
 
-    transcript, stage = transcribe(audio_bytes, audio_content_type, cfg)
+    transcript, stage = transcribe(audio_bytes, audio_content_type, cfg, retranscribe)
     stages.append(stage)
     trace["transcription_cache_used"] = stage["cache_used"]
     if transcript is None:

@@ -1,126 +1,377 @@
 # Retell
 
-A study tool: paste an article, explain it out loud from memory a day later, and get feedback on content (key points covered, missed, or contradicted) and delivery (fillers, pace, pauses, structure). See `BUILD_BRIEF.md` for the full design and `CLAUDE.md` for the decisions log.
+A study tool: paste an article, explain it out loud from memory a day later, and get feedback on:
+- **content**: key points covered, partly covered, or missed, and anything that contradicts the article;
+- **delivery**: filler words, pace, long pauses, and structure.
 
-Status: Milestone 3 (record and run the pipeline). The CLI interface will be documented here in Milestone 8.
+Retell then schedules the next review until the explanation meets the targets.
 
-## Setup
+The same pipeline runs from a **command-line interface** (used for evaluation) and a small **web app**. Every run writes a **trace** that records exactly what each stage received and returned.
 
-Requires Python 3.11+. Run these from the project root (Windows PowerShell):
+- `BUILD_BRIEF.md`: the design.
+- `CLAUDE.md`: the decisions log. Where the two disagree, the log wins.
 
+Status: Milestones 0–8 done (CLI, transcription cache, failure paths, scheduling, trace viewer). Next: the saved baseline.
+
+---
+
+## 1. Setup
+
+You need:
+- **Python 3.11 or newer** (developed on 3.12) and git.
+- A **Deepgram** API key (speech to text, https://deepgram.com; new accounts get free credit).
+- A **Google Gemini** API key (https://aistudio.google.com; free tier).
+
+Run all commands **from the project root** (the folder with `config.py`).
+
+**Windows (PowerShell):**
 ```
+git clone https://github.com/yared-nebiat/retell.git
+cd retell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 copy .env.example .env
 ```
+If PowerShell refuses to run the activation script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once.
 
-Activate the virtual environment (`.venv\Scripts\Activate.ps1`) in every new terminal before running the app, tests, or scripts. If PowerShell refuses to run the activation script, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once. The `.venv` folder is gitignored.
+**macOS / Linux:**
+```
+git clone https://github.com/yared-nebiat/retell.git
+cd retell
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+```
 
-Then edit `.env` and fill in `DEEPGRAM_API_KEY`, `GEMINI_API_KEY`, and `GEMINI_MODEL`.
+Activate the virtual environment in every new terminal before running anything.
 
-## Configuration
+Then open `.env` and fill in three values:
+```
+DEEPGRAM_API_KEY=...
+GEMINI_API_KEY=...
+GEMINI_MODEL=...      # a current Gemini model name from Google's docs, e.g. a "flash" model
+```
 
-All settings and their defaults are in `config.py`. Each value is resolved in this order (later wins):
+`.env`, `data/` (database, recordings, transcription cache) and `traces/` are gitignored. API keys are never written to traces or results.
 
-1. the default in `config.py`
-2. `.env` or an environment variable with the same name
-3. a per-run override, e.g. `--set PAUSE_THRESHOLD_SEC=1.5` on the CLI (from Milestone 8)
+**Check the install** (no API calls, no keys needed):
+```
+python -m pytest
+```
+All tests should pass.
 
-Booleans accept `true/false`, `1/0`, `yes/no`, `on/off`. Lists such as `FILLER_WORDS` are comma-separated. API keys are never written to traces or results.
+---
 
-## Run the web app
+## 2. Command-line interface
+
+There are two commands, both run from the project root with the virtual environment active.
+
+### 2.1 Run the pipeline: `python -m retell.run`
+
+```
+python -m retell.run --article <path.txt> --audio <path> \
+    [--key-points <path.json>] [--set FLAG=value ...] \
+    [--tag <text>] [--retranscribe] \
+    --out <result.json>
+```
+
+| Argument | Meaning |
+|---|---|
+| `--article` | The article as a UTF-8 text file. |
+| `--audio` | The recording. Supported: `.m4a`, `.mp4`, `.mp3`, `.wav`, `.webm`, `.ogg`, `.flac`, `.aac` (the content type is taken from the extension). |
+| `--key-points` | Optional. A key points JSON file (format below). If given, these frozen key points are used. If not, they're extracted from the article first, which costs one extra LLM call and writes its own trace. |
+| `--set FLAG=value` | Optional, repeatable. Overrides one config value for this run only, e.g. `--set VERIFICATION_ENABLED=false`. Unknown names are an error. See section 5 for the list. |
+| `--tag` | Optional free text stored in the trace and result, e.g. `baseline/c04`. Used to filter runs on the `/traces` page. |
+| `--retranscribe` | Ignore the transcription cache and call Deepgram again (the cache entry is then refreshed). |
+| `--out` | Where to write `result.json`. Parent folders are created. |
+
+Example, with frozen key points:
+```
+python -m retell.extract --article cases/c04/article.txt --out cases/c04/key_points.json
+python -m retell.run --article cases/c04/article.txt --audio cases/c04/talk.m4a \
+    --key-points cases/c04/key_points.json --tag baseline/c04 --out results/c04_run1.json
+```
+On Windows PowerShell, put the command on one line, or end each line with a backtick (`` ` ``) instead of `\`.
+
+The command prints one line, e.g. `20261207-101500-a1b2c3  feedback  (cached transcript)  -> results/c04_run1.json`.
+
+**Exit codes**
+- `0`: `result.json` was written, whatever its status. Read `status` to see how the run went.
+- `2`: bad arguments or an unreadable/empty input file. Nothing ran and no result was written; the reason is printed on stderr.
+
+**Running the same audio many times** (to measure consistency) is supported and expected:
+- The CLI has no duplicate-recording check. That check exists only for uploads in the web app.
+- Each run gets its own `run_id` and trace.
+- The CLI stores no attempts and does no scheduling history. Every CLI run is treated as a first attempt.
+
+**Transcription cache.** Deepgram's raw response is cached in `data/transcript_cache/`:
+- The cache key is a hash of the audio bytes plus the Deepgram settings (`DEEPGRAM_MODEL`, `DEEPGRAM_FILLER_WORDS`).
+- Re-running the same file reuses the cached transcript, so it costs no Deepgram credit, and every later stage sees exactly the same transcript.
+- `result.json` and the trace say whether the cache was used (`transcription_cache_used`; the transcribe stage has `cache_used` and `cache_key`).
+- Changing a Deepgram setting or passing `--retranscribe` calls Deepgram again.
+- Failed transcriptions are never cached.
+- LLM results are never cached (decision 6), so repeat runs measure the LLM's run-to-run variance.
+
+### 2.2 Extract key points only: `python -m retell.extract`
+
+```
+python -m retell.extract --article <path.txt> --out <key_points.json> [--set FLAG=value ...] [--tag <text>]
+```
+- Exit `0`: the file was written. Exit `1`: extraction failed; the reason is on stderr and in the trace. Exit `2`: bad arguments or input.
+- Warnings are printed without failing, for example when the key point count isn't 5–7 or a quote isn't found in the article.
+
+### 2.3 Key points file format
+
+```json
+{
+  "key_points": [
+    {"id": "kp1", "text": "The main claim, in one sentence.", "quote": "Supporting words copied from the article."},
+    {"id": "kp2", "text": "...", "quote": "..."}
+  ]
+}
+```
+- A bare list `[{...}, ...]` also works.
+- `id` is optional; missing ids become `kp1`, `kp2`, … by position.
+- `retell.extract` also writes `run_id`, `key_point_version` and `warnings`. They're ignored when the file is read back.
+- The **key point version** is the first 12 hex characters of a SHA-256 hash of the key points. It's recomputed on load, so a hand-edited file gets a new version automatically.
+
+### 2.4 `result.json`
+
+| Field | Meaning |
+|---|---|
+| `run_id` | e.g. `20261207-101500-a1b2c3`. The trace is `traces/<run_id>.json` and `/trace/<run_id>` in the web app. |
+| `status` | `feedback` (all stages ran), `cant_assess` (too short or nearly silent), `mismatch` (about a different article), or `error` (an API failed or something unexpected happened). |
+| `message` | One sentence explaining the status. |
+| `tag` | The `--tag` value, or `null`. |
+| `key_point_version` | The version of the key points used. |
+| `transcript` | Deepgram's transcript, or `null` if transcription failed. |
+| `key_point_verdicts` | `[{key_point_id, key_point_text, verdict: covered/partial/missed, evidence, explanation}]` after verification. `evidence` is a transcript excerpt. |
+| `wrong_claims` | `[{transcript_excerpt, article_passage, explanation}]`: things said that contradict the article. |
+| `delivery_metrics` | Speaking time, word counts, `wpm`, `filler_count`, `fillers_per_min`, `filler_counts_by_word`, `fillers` (each with its time and labeling source), `long_pauses` (each with its time and the word before it), and `pace_by_segment` (thirds). |
+| `structure_note` | A short note on organization. |
+| `feedback` / `feedback_text` | The feedback the student sees: Content / Delivery / Structure. It only restates the fields above. |
+| `schedule` | Targets checked (coverage, no wrong claims, fillers, pace), whether they were met, the next due date, and focus areas. `null` unless `status` is `feedback`. |
+| `config` | Every config value used (no keys). |
+| `models`, `prompt_versions` | Which models and prompt files the run used. |
+| `git_commit` | The code version. It ends in `-dirty` if tracked files had uncommitted changes. |
+| `transcription_cache_used` | `true` if the transcript came from the cache. |
+| `reading_id`, `attempt_number` | `null` for CLI runs. |
+
+If key point extraction fails (no `--key-points`), `result.json` is still written with `status: error`, the same fields, and the extraction trace's `run_id`.
+
+---
+
+## 3. Web app
 
 ```
 uvicorn app.main:app --reload
 ```
-
-Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db`.
+Open http://127.0.0.1:8000/. The database `data/retell.db` is created on first start.
 
 | Page | What it's for |
 |---|---|
-| `/` | List of readings, with when each is next due |
-| `/review` | Review list: due now, coming up (soonest first), complete |
-| `/readings/new` | Paste an article. Gemini extracts 5–7 key points (stage 1), then the reading is saved |
-| `/readings/{id}` | Student view: next review, what to focus on, past attempts, and the article. Key points are hidden |
-| `/readings/{id}/progress` | Two attempts with feedback side by side (default: first vs. latest): coverage, verdict per key point, pace, fillers, pauses, targets |
-| `/readings/{id}/record` | Record an explanation in the browser (or upload an audio file). The article is not shown |
-| `/attempts/{id}` | Feedback for one attempt: Content / Delivery / Structure, plus the transcript |
-| `/dev/readings/{id}` | Developer view: key points, warnings, the JSON edit form, key point versions, and runs (traces) |
-| `/traces` | Developer list of all runs (traces), newest first. Filter by tag (`?tag=baseline` also shows `baseline/c04`), status, and kind. Also lists the trace files kept in `evidence/traces/` |
-| `/trace/{run_id}` | Trace viewer: setup (commit, flags, models, prompt versions), then every stage in order, collapsible, with its inputs, exact prompt, raw output, parsed output, warnings, retries, and errors. Verify changes and classifier decisions are shown as tables. Opens traces from the database, `traces/`, or `evidence/traces/` |
-| `/trace/{run_id}.json` | The raw trace JSON |
+| `/review` | What's due now, coming up, and complete |
+| `/` | All readings, with when each is next due |
+| `/readings/new` | Paste an article. Key points are extracted (stage 1) and frozen |
+| `/readings/{id}` | Student view: the next review, what to focus on, past attempts, and the article (key points hidden) |
+| `/readings/{id}/record` | Record in the browser, or upload an audio file. The article isn't shown |
+| `/attempts/{id}` | Feedback: Content / Delivery / Structure, the targets, the next review, and the transcript |
+| `/readings/{id}/progress` | Two attempts side by side (default: first vs. latest) |
+| `/dev/readings/{id}` | Developer view: key points, warnings, a JSON edit form (saving makes a new version), versions, and runs |
+| `/traces` | Developer: all runs, newest first; filter by tag (`baseline` also matches `baseline/c04`), status, and kind |
+| `/trace/{run_id}` | Trace viewer: setup, then every stage in order (collapsible) with its inputs, exact prompt, raw and parsed output, warnings, retries, and errors |
+| `/trace/{run_id}.json` | The raw trace |
 | `/health` | Health check (JSON) |
 
-**Key points** are frozen once extracted. Editing them on the developer view saves a new version, identified by a 12-character hash of the key points. Earlier versions are never changed. The developer view warns (without blocking) if there aren't 5–7 points or a quote doesn't appear word for word in the article.
+Web uploads differ from the CLI in two ways:
+- Each upload is stored as an **attempt** of a reading, and the reading's schedule is updated.
+- The **same recording uploaded twice for a reading is refused** (HTTP 409, with a link to the earlier attempt). The exception is when the earlier attempt ended in `error`: uploading again counts as a retry.
 
-**Pipeline** (`pipeline/orchestrator.py`), run for each recording, in this order:
+Set `DEMO_MODE=true` in `.env` to turn the review gaps from days into minutes for a live demo.
 
-1. `transcribe`: Deepgram (`filler_words=true`, word timestamps). Fillers are marked with the `FILLER_WORDS` list.
+---
+
+## 4. How it works
+
+### Pipeline (`pipeline/orchestrator.py`)
+
+Stage 1, `extract_key_points` (LLM), runs once, when an article is added or by `retell.extract`. Then, for each recording:
+
+1. `transcribe`: Deepgram with `filler_words=true` and word timestamps, through the transcription cache. Words in `FILLER_WORDS` are labeled as fillers.
 2. `guard_checks` (code): too short (`MIN_DURATION_SEC`) or too few non-filler words (`MIN_WORDS`) → `cant_assess`.
 3. `guard_topic` (LLM): clearly about a different article → `mismatch`.
-4. `classify_fillers`: labels filler words (it doesn't count them). With `FILLER_CLASSIFIER_ENABLED=false` (default) the labels come from `FILLER_WORDS` and no LLM call is made. With it on, each `CLASSIFIER_CANDIDATES` phrase ("like", "you know", "basically", "so") is judged in context by the LLM (`classify_fillers_v1`). Each filler records its label source (`word_list` or `classifier`) in the trace; "you know" counts as one filler.
-5. `delivery_metrics` (code): the single place fillers are counted. WPM, fillers per minute, long pauses (> `PAUSE_THRESHOLD_SEC`), pace by thirds.
-6. `content_check` (LLM): covered / partial / missed per key point with transcript evidence, plus wrong claims.
-7. `verify` (LLM, `VERIFICATION_ENABLED`, default on): a second pass that confirms or changes each verdict and confirms or removes each wrong claim. Every change is logged in the trace with before, after, and reason.
-8. `structure_feedback` (LLM): a two-to-three-sentence note on how the explanation is organized.
-9. `compose_feedback` (code template): the feedback text. It only restates the stages above.
-10. `schedule_next` (code, feedback runs only): checks the targets and sets the next review. See **Scheduling** below.
+4. `classify_fillers`: labels fillers but doesn't count them.
+   - With `FILLER_CLASSIFIER_ENABLED=false` (default), the word-list labels are kept.
+   - With it on, the LLM judges each "like", "you know", "basically" and "so" in context.
+   - Each filler records its labeling source.
+5. `delivery_metrics` (code): the only place fillers are counted. Also WPM, long pauses (> `PAUSE_THRESHOLD_SEC`), and pace by thirds.
+6. `content_check` (LLM): covered / partial / missed per key point, with transcript evidence, plus wrong claims.
+7. `verify` (LLM, `VERIFICATION_ENABLED`): confirms or changes each verdict, and confirms or removes each wrong claim. Every change is logged with before, after and reason.
+8. `structure_feedback` (LLM): a short note on organization.
+9. `compose_feedback` (code template, no LLM): the feedback text. It can only restate earlier stages.
+10. `schedule_next` (code, feedback runs only): checks the targets and sets the next review.
 
-Each run ends as `feedback`, `cant_assess`, `mismatch`, or `error`. A failed call in any LLM stage gives `error`. Feedback is only shown after a successful transcript. Every submission is stored as an attempt, whatever its status. Recordings are saved in `data/recordings/`, named by their content hash.
+A failed call in any LLM stage ends the run with status `error`; no partial feedback is shown. LLM calls use structured JSON output, temperature `LLM_TEMPERATURE` (0), and retries with exponential backoff on HTTP 429/5xx and network errors. Every retry is recorded.
 
-**Failure paths** (each ends with a clear message, and the attempt and trace are still saved):
+### Prompts
+
+Each prompt is a versioned file in `prompts/` (e.g. `content_check_v1.txt`). Config picks the version for each stage, and every run records the versions it used.
+
+The article, key points and transcript are always wrapped in `<<<X_START>>>` / `<<<X_END>>>` delimiters. Each prompt tells the model not to follow instructions found inside them, and `<<<`/`>>>` are removed from the data, so text in it can't close a delimiter.
+
+### Failure paths
 
 | Situation | What happens |
 |---|---|
-| Too short (< `MIN_DURATION_SEC`) or nearly silent (< `MIN_WORDS` non-filler words) | `cant_assess`, no LLM calls |
-| About a different article | `mismatch` (topic check), no further LLM calls |
-| Deepgram down, rate-limited, or key rejected | `error` with Deepgram's reason; no retries (decision 41) |
-| Gemini rate-limited or down | retried with backoff (`LLM_MAX_RETRIES`, every retry in the trace), then `error` naming the stage |
-| `SIMULATE_TRANSCRIPTION_FAILURE` / `SIMULATE_LLM_FAILURE` | the same error paths, without calling the API |
-| Instructions inside the article or transcript | every prompt wraps data in `<<<X_START>>>`/`<<<X_END>>>` and says not to follow instructions in it; `<<<`/`>>>` are removed from data, so it can't close its own delimiter |
-| The same recording submitted twice for a reading | HTTP 409 with a link to the earlier attempt; nothing runs and no attempt is stored. Allowed again if the earlier attempt ended in `error` (that's a retry) |
-| The server crashes or can't be reached | the recording page shows a plain message instead of a parse error |
+| Too short or nearly silent | `cant_assess`, no LLM calls |
+| About a different article | `mismatch`, no further LLM calls |
+| Deepgram down, rate-limited, or key rejected | `error` with Deepgram's reason (no Deepgram retries) |
+| Gemini rate-limited or down | Retried (`LLM_MAX_RETRIES`, backoff from `LLM_RETRY_BASE_DELAY_SEC`), then `error` naming the stage |
+| `SIMULATE_TRANSCRIPTION_FAILURE` / `SIMULATE_LLM_FAILURE` | The same error paths, without calling the API |
+| Same recording uploaded twice (web only) | HTTP 409; nothing runs |
+| The web server crashes or can't be reached | The recording page shows a plain message |
 
-Non-feedback statuses don't change the schedule.
+The trace is saved for every run, whatever the status.
 
-**Scheduling** (`pipeline/schedule_next.py`):
-- **Targets:** key point coverage ≥ `TARGET_COVERAGE_PCT` (80), no wrong claims (nothing that contradicts the article), fillers per minute ≤ the filler target, and pace between `TARGET_MIN_WPM` and `TARGET_MAX_WPM` (110–170).
-- **Coverage %** = (covered + `PARTIAL_CREDIT` × partial) / key points. `PARTIAL_CREDIT` defaults to 0.5.
+### Scheduling (`pipeline/schedule_next.py`)
+
+- **Targets:**
+  - coverage ≥ `TARGET_COVERAGE_PCT`, where coverage % = (covered + `PARTIAL_CREDIT` × partial) / key points;
+  - no wrong claims;
+  - fillers per minute at or below the filler target;
+  - WPM between `TARGET_MIN_WPM` and `TARGET_MAX_WPM`.
 - **Filler target** (`FILLER_TARGET_MODE`):
-  - `absolute` (default): at most `TARGET_MAX_FILLERS_PER_MIN` (4).
-  - `improvement`: at most `TARGET_FILLER_IMPROVEMENT_PCT`% (75) of the first feedback attempt's rate. The first attempt itself uses the absolute target.
-- **Gaps:** a new reading is due after the first gap. The gaps are `SCHEDULE_GAPS` (1, 3, 7 days). Meeting all targets moves to the next gap; missing one repeats the current gap. After `STREAK_TO_COMPLETE` (2) attempts in a row that meet the targets, the reading is complete.
-- **What counts:** only `feedback` attempts count. Other statuses leave the due date alone.
+  - `absolute` (default): at most `TARGET_MAX_FILLERS_PER_MIN`.
+  - `improvement`: at most `TARGET_FILLER_IMPROVEMENT_PCT`% of the first feedback attempt's rate.
+- **Gaps:**
+  - A new reading is due after the first gap in `SCHEDULE_GAPS` (1, 3, 7 days).
+  - Meeting all targets moves to the next gap; missing any repeats the current gap.
+  - `STREAK_TO_COMPLETE` (2) attempts in a row that meet the targets complete the reading.
+- Only `feedback` attempts count.
 - The gap and streak are recomputed from the attempt history each time, not stored.
-- `DEMO_MODE=true` makes the gaps minutes.
-- Student pages show titles and dates ("Attempt 2 · Dec 7, 3:14 pm", in the computer's local time). Ids and hashes appear only on developer and trace pages.
 
-**Traces:** every pipeline run and every key point extraction writes a trace to `traces/<run_id>.json` and the `traces` table, including failed ones. A trace records the config, the git commit, the prompt version, the exact prompt, Gemini's raw output, retries, and errors.
+### Traces
 
-## Tests
+Every run (pipeline or extraction, from the web or the CLI) writes `traces/<run_id>.json` and a row in the `traces` table, including failed runs. A trace contains:
+- run id, time, tag, git commit, config and flags, models, prompt versions, and whether the transcription cache was used;
+- per stage: inputs, the exact prompt, raw output, parsed output, warnings, retries, errors, and time taken;
+- verify's changes, the feedback shown, and the schedule.
+
+---
+
+## 5. Configuration
+
+Settings are read in this order, and later wins:
+1. defaults in `config.py`;
+2. `.env` or environment variables with the same name;
+3. per-run `--set NAME=value` on the CLI.
+
+Booleans accept `true/false`, `1/0`, `yes/no`, `on/off`. Lists are comma-separated (e.g. `FILLER_WORDS=um,uh`).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `DEEPGRAM_API_KEY`, `GEMINI_API_KEY` | – | API keys (`.env` only; never written to traces) |
+| `DEEPGRAM_MODEL` | `nova-3` | Deepgram model |
+| `GEMINI_MODEL` | – (required) | Gemini model name |
+| `LLM_TEMPERATURE` | `0.0` | LLM temperature |
+| `LLM_MAX_RETRIES` | `3` | Retries on 429/5xx/network errors |
+| `LLM_RETRY_BASE_DELAY_SEC` | `2.0` | Backoff: 2 s, 4 s, 8 s, … |
+| `LLM_CALL_DELAY_SEC` | `0.0` | Pause before each LLM call (helps with free-tier rate limits) |
+| `PROMPT_EXTRACT_KEY_POINTS` | `extract_key_points_v2` | Prompt version per stage (file in `prompts/`) |
+| `PROMPT_GUARD_TOPIC` | `guard_topic_v1` | |
+| `PROMPT_CLASSIFY_FILLERS` | `classify_fillers_v1` | |
+| `PROMPT_CONTENT_CHECK` | `content_check_v1` | |
+| `PROMPT_VERIFY` | `verify_v1` | |
+| `PROMPT_STRUCTURE_FEEDBACK` | `structure_feedback_v1` | |
+| `VERIFICATION_ENABLED` | `true` | Run stage 7 (verify) |
+| `FILLER_CLASSIFIER_ENABLED` | `false` | Judge "like" / "you know" / … in context with the LLM |
+| `DEEPGRAM_FILLER_WORDS` | `true` | Ask Deepgram to keep um/uh in the transcript |
+| `FILLER_WORDS` | `um,uh,erm,mhm,hmm` | Always counted as fillers |
+| `CLASSIFIER_CANDIDATES` | `like,you know,basically,so` | Judged by the classifier when it's on |
+| `WPM_INCLUDES_FILLERS` | `false` | Count fillers as words for WPM |
+| `PAUSE_THRESHOLD_SEC` | `2.0` | A gap longer than this is a long pause |
+| `MIN_DURATION_SEC` | `20.0` | Shorter recordings → `cant_assess` |
+| `MIN_WORDS` | `30` | Fewer non-filler words → `cant_assess` |
+| `TARGET_COVERAGE_PCT` | `80.0` | Coverage target |
+| `PARTIAL_CREDIT` | `0.5` | How much a "partial" verdict counts toward coverage |
+| `FILLER_TARGET_MODE` | `absolute` | `absolute` or `improvement` |
+| `TARGET_MAX_FILLERS_PER_MIN` | `4.0` | Absolute filler target |
+| `TARGET_FILLER_IMPROVEMENT_PCT` | `75.0` | Improvement filler target (% of the first attempt's rate) |
+| `TARGET_MIN_WPM`, `TARGET_MAX_WPM` | `110`, `170` | Pace target |
+| `SCHEDULE_GAPS` | `1,3,7` | Days between reviews |
+| `STREAK_TO_COMPLETE` | `2` | Attempts in a row meeting the targets to complete a reading |
+| `DEMO_MODE` | `false` | Gaps in minutes instead of days |
+| `SIMULATE_TRANSCRIPTION_FAILURE`, `SIMULATE_LLM_FAILURE` | `false` | Force the error paths without calling the APIs |
+| `DB_PATH` | `data/retell.db` | SQLite database |
+| `RECORDINGS_DIR` | `data/recordings` | Uploaded recordings (web) |
+| `TRANSCRIPT_CACHE_DIR` | `data/transcript_cache` | Transcription cache |
+| `TRACES_DIR` | `traces` | Trace files |
+
+Relative paths are relative to the project root.
+
+---
+
+## 6. Tests, scripts, and evidence
 
 ```
 python -m pytest
 ```
+- Tests use synthetic data, a temporary database, and a temporary transcription cache.
+- They never call Deepgram or Gemini: both are blocked in every test, and tests use scripted fakes (`tests/conftest.py`).
 
-Tests use synthetic data and a temporary database, and never call Deepgram or Gemini. The real Gemini call is blocked in every test; tests that need LLM output use a scripted fake (see `tests/conftest.py`).
+Scripts:
+- `python scripts/export_evidence.py --run <run_id> [--run ...] --out evidence/<name>.md [--title "..."]`: writes an evidence file generated only from traces (no API calls) and copies the traces into `evidence/traces/`. The final "## Notes (human)" section is the only hand-written part, and it's kept when the file is regenerated.
+- `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs extraction with several prompt versions on the same article and shows them side by side. Makes real Gemini calls.
+- `python scripts/transcribe_test.py <audio>`: the Milestone 0 Deepgram check (makes real calls).
+- `evidence/m3_smoke_test.py`, `evidence/m4_smoke_test.py`: milestone smoke tests with real APIs. Run with `PYTHONPATH=.` from the root. They call the evidence exporter at the end.
 
-## Scripts
+`evidence/` holds milestone evidence (generated from traces) and copies of those traces.
 
-- `python scripts/transcribe_test.py <audio>`: Milestone 0 feasibility check. Sends one file to Deepgram with filler words off and on and prints both results (uses Deepgram credit).
-- `evidence/m3_smoke_test.py`: the Milestone 3 real-API smoke test (scratch database; 4 real calls). Run with `PYTHONPATH=.` from the project root.
-- `evidence/m4_smoke_test.py`: the Milestone 4 real-API smoke test (all LLM stages on; Deepgram replayed from the M3 trace; 5 real Gemini calls).
-- `python scripts/export_evidence.py --run <run_id> [--run ...] --out evidence/<name>.md [--title "..."]`: writes an evidence file generated only from traces (no API calls) and copies the traces into `evidence/traces/`. The only hand-written part is the final "## Notes (human)" section, which is kept when the file is regenerated. The smoke scripts call it automatically.
-- `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs key point extraction with several prompt versions (default v1 and v2) on the same article and prints them side by side. One real Gemini call per version; each writes a trace tagged `compare/extract`.
+### Project layout
 
-## Known limitations / later
+```
+config.py            settings (defaults, .env, --set)
+db.py                SQLite schema and queries
+pipeline/            one module per stage, plus orchestrator.py, llm.py, tracing.py
+prompts/             versioned prompt files
+retell/              CLI: run.py, extract.py
+app/                 web app: main.py, templates/, static/, trace and label helpers
+scripts/             evidence export and experiment helpers
+tests/               pytest suite (no network)
+evidence/            milestone evidence and trace copies
+data/, traces/       local data (gitignored)
+```
 
-- **Deepgram undercounts um/uh.** In the Milestone 0 test it caught 2 of 5 clearly spoken fillers, so filler counts are probably too low. Known baseline weakness; possible post-baseline experiment.
-- **Key point extraction doesn't see the article title** (later: prompt v3). Stage 1 is given only the article body, but the title often states the headline fact. In the M2 test article, v1 and v2 both missed the headline counts. A v3 prompt with a `{{TITLE}}` placeholder would need the title passed to stage 1, and a way for the CLI's `--article` file to supply one (e.g. its first line). Not built.
-- **Gemini free tier:** rate limits can slow or fail runs (calls are retried with backoff and every retry is in the trace; `LLM_CALL_DELAY_SEC` adds a pause between calls). Google's free-tier terms allow it to use submitted content, which here means articles and transcripts of students' explanations.
-- **Latency:** feedback takes about 20 s to 1 minute (about 45 s in the M4 smoke test with all LLM stages on), because the LLM stages run one after another and Gemini's response time varies a lot (M3: topic check 3.8–22.9 s, content check 17.7–29.0 s; see `evidence/m3_smoke_test.md`). The upload waits for the whole pipeline. Milestone 4 added verify and structure_feedback (and the optional filler classifier), all run one after another; see `evidence/m4_smoke_test.md` for per-stage times. Not optimized yet.
-- **Filler targets were set without evidence** (`TARGET_MAX_FILLERS_PER_MIN=4`); revisit after the labeling rules are settled. With the filler classifier on, the M4 smoke recording went from 3 to 9 fillers (12.5 per minute), far over the target.
-- **LLM output varies between runs** even at temperature 0. LLM results are not cached on purpose (decision 6).
+---
 
-(The full list is completed in Milestone 8.)
+## 7. Known limitations
+
+**Transcription**
+- **Deepgram undercounts um/uh.** In the Milestone 0 test it caught 2 of 5 clearly spoken fillers, so filler counts are probably low.
+- **Deepgram's output varies between calls on the same file** (filler counts, pause lengths). The transcription cache makes repeat runs consistent, but the first transcript of a file is still one sample.
+- **The transcription cache matches exact bytes.** A re-encoded copy of the same speech is a new entry. Entries never expire; delete `data/transcript_cache/` to clear them.
+- **No Deepgram retries.** One failed call ends the run with `error`.
+
+**LLM stages**
+- **LLM output varies between runs even at temperature 0.** LLM results are not cached on purpose (decision 6). The same transcript has received different verdicts in different runs (see `evidence/m4_smoke_test.md`).
+- **Grading may be harsh on near-complete explanations.** Extracted key points can bundle two claims, so stating one half earns "partial" (see `evidence/pre_baseline_harsh_grading.md`). Not tuned; for the baseline to measure.
+- **Key point extraction doesn't see the article title.** The title often states the headline fact. A v3 prompt with a `{{TITLE}}` placeholder is deferred.
+- **Gemini free tier:**
+  - Rate limits can slow or fail runs. Calls are retried and every retry is traced; `LLM_CALL_DELAY_SEC` spaces calls out.
+  - Google's free-tier terms allow it to use submitted content: articles and transcripts of students' explanations.
+- **Gemini error text is passed through** to the user as it is.
+
+**Latency**
+- Feedback takes about 20 s to 1 minute: the 4–5 LLM stages run one after another, and Gemini's response time varies a lot. The M4 smoke test took about 46 s with all stages on (see `evidence/m4_smoke_test.md`).
+- The web upload waits for the whole pipeline. Not optimized.
+
+**Scheduling and targets**
+- **Filler targets were set without evidence** (`TARGET_MAX_FILLERS_PER_MIN=4`); revisit after the labeling rules are settled. With the filler classifier on, the M4 smoke recording went from 3 to 9 fillers (12.5 per minute).
+- In `improvement` mode, a first attempt with 0 fillers gives a target of 0.
+- **The CLI has no attempt history.** Every CLI run is scheduled as a first attempt.
+
+**The app**
+- **Single user, no login.** Times are shown in the server computer's time zone.
+- **No upload size limit**, and duplicate detection (web) matches exact bytes only.
