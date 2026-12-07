@@ -6,7 +6,9 @@ To stay within the 5-call limit:
 - Key points are NOT extracted again: they come from the M3 extraction trace.
 - LLM_MAX_RETRIES=0, so each LLM stage makes exactly one call:
   guard_topic, classify_fillers, content_check, verify, structure_feedback.
-Traces go to data/m4_smoke/ (gitignored); copy the attempt trace to evidence/traces/.
+Traces go to data/m4_smoke/ (gitignored). At the end the script calls
+scripts/export_evidence.py, which copies the trace to evidence/traces/ and writes
+the evidence Markdown (evidence/m4_smoke_test.md, or a run-id-named file if that exists).
 
 Run from the project root:  PYTHONPATH=. .venv/Scripts/python.exe evidence/m4_smoke_test.py
 """
@@ -20,6 +22,7 @@ os.environ["TRACES_DIR"] = "data/m4_smoke/traces"
 from config import load_config  # noqa: E402
 from pipeline import transcribe  # noqa: E402
 from pipeline.orchestrator import run_pipeline  # noqa: E402
+from scripts.export_evidence import export, unused_path  # noqa: E402
 
 M3_EXTRACT = Path("evidence/traces/20261206-233311-92de87.json")
 M3_ATTEMPT = Path("evidence/traces/20261206-233316-6c3c9c.json")
@@ -71,3 +74,7 @@ d = result["delivery_metrics"]
 if d:
     print("\nDELIVERY:", {k: d[k] for k in ("wpm", "filler_count", "fillers_per_min", "filler_counts_by_word")})
 print("\nFEEDBACK TEXT:\n" + (result["feedback_text"] or f"(none) {result['message']}"))
+
+out = unused_path("evidence/m4_smoke_test.md", result["run_id"])
+export([result["run_id"]], out, "Milestone 4: real API smoke test", traces_dirs=[cfg.TRACES_DIR])
+print(f"\nEvidence written to {out} (fill in its Notes section).")
