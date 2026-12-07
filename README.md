@@ -77,6 +77,8 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 
 - `python scripts/transcribe_test.py <audio>`: Milestone 0 feasibility check. Sends one file to Deepgram with filler words off and on and prints both results (uses Deepgram credit).
 - `evidence/m3_smoke_test.py`: the Milestone 3 real-API smoke test (scratch database; 4 real calls). Run with `PYTHONPATH=.` from the project root.
+- `evidence/m4_smoke_test.py`: the Milestone 4 real-API smoke test (all LLM stages on; Deepgram replayed from the M3 trace; 5 real Gemini calls).
+- `python scripts/export_evidence.py --run <run_id> [--run ...] --out evidence/<name>.md [--title "..."]`: writes an evidence file generated only from traces (no API calls) and copies the traces into `evidence/traces/`. The only hand-written part is the final "## Notes (human)" section, which is kept when the file is regenerated. The smoke scripts call it automatically.
 - `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs key point extraction with several prompt versions (default v1 and v2) on the same article and prints them side by side. One real Gemini call per version; each writes a trace tagged `compare/extract`.
 
 ## Known limitations / later
@@ -85,6 +87,7 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 - **Key point extraction doesn't see the article title** (later: prompt v3). Stage 1 is given only the article body, but the title often states the headline fact. In the M2 test article, v1 and v2 both missed the headline counts. A v3 prompt with a `{{TITLE}}` placeholder would need the title passed to stage 1, and a way for the CLI's `--article` file to supply one (e.g. its first line). Not built.
 - **Gemini free tier:** rate limits can slow or fail runs (calls are retried with backoff and every retry is in the trace; `LLM_CALL_DELAY_SEC` adds a pause between calls). Google's free-tier terms allow it to use submitted content, which here means articles and transcripts of students' explanations.
 - **Latency:** feedback takes about 20 s to 1 minute (about 45 s in the M4 smoke test with all LLM stages on), because the LLM stages run one after another and Gemini's response time varies a lot (M3: topic check 3.8–22.9 s, content check 17.7–29.0 s; see `evidence/m3_smoke_test.md`). The upload waits for the whole pipeline. Milestone 4 added verify and structure_feedback (and the optional filler classifier), all run one after another; see `evidence/m4_smoke_test.md` for per-stage times. Not optimized yet.
+- **Filler targets were set without evidence** (`TARGET_MAX_FILLERS_PER_MIN=4`); revisit after the labeling rules are settled. With the filler classifier on, the M4 smoke recording went from 3 to 9 fillers (12.5 per minute), far over the target.
 - **LLM output varies between runs** even at temperature 0. LLM results are not cached on purpose (decision 6).
 
 (The full list is completed in Milestone 8.)
