@@ -3,7 +3,8 @@
 article text -> 5-7 key points, each with a short supporting quote.
 """
 
-from pipeline.key_points import check_key_points, normalize_key_points
+from pipeline import tracing
+from pipeline.key_points import check_key_points, hash_key_points, normalize_key_points
 from pipeline.llm import run_llm_stage
 from pipeline.prompts import fill_prompt, load_prompt
 
@@ -48,3 +49,22 @@ def extract_key_points(article_text, cfg):
     stage["parsed_output"] = key_points
     stage["warnings"] = check_key_points(key_points, article_text)
     return key_points, stage
+
+
+def extract_with_trace(article_text, cfg, tag=None):
+    """Run stage 1 and build its trace (used by the web app and `python -m retell.extract`).
+
+    Returns (key_points or None, trace). The caller saves the trace, so it can add
+    the reading id first.
+    """
+    trace = tracing.start_trace(cfg, kind="extract_key_points", tag=tag)
+    trace["prompt_versions"] = {"extract_key_points": cfg.PROMPT_EXTRACT_KEY_POINTS}
+    key_points, stage = extract_key_points(article_text, cfg)
+    trace["stages"].append(stage)
+    if key_points is None:
+        trace["status"] = "error"
+        return None, trace
+    trace["status"] = "ok"
+    trace["result"] = {"key_point_version": hash_key_points(key_points), "key_points": key_points,
+                       "warnings": check_key_points(key_points, article_text)}
+    return key_points, trace

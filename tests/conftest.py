@@ -18,10 +18,12 @@ from pipeline import llm, transcribe
 
 
 @pytest.fixture(autouse=True)
-def clean_config_env(monkeypatch):
+def clean_config_env(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "load_dotenv", lambda *args, **kwargs: None)
     for f in fields(config.Config):
         monkeypatch.delenv(f.name, raising=False)
+    # Every test gets its own empty transcription cache (never the real data/ folder).
+    monkeypatch.setenv("TRANSCRIPT_CACHE_DIR", str(tmp_path / "transcript_cache"))
 
 
 @pytest.fixture(autouse=True)

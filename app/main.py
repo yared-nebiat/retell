@@ -31,7 +31,7 @@ from fastapi.templating import Jinja2Templates
 import db
 from config import PROJECT_ROOT, load_config, project_path
 from pipeline import tracing
-from pipeline.extract_key_points import extract_key_points
+from pipeline.extract_key_points import extract_with_trace
 from pipeline.key_points import check_key_points, hash_key_points, normalize_key_points
 from pipeline.orchestrator import run_pipeline
 from pipeline.schedule_next import first_due
@@ -131,26 +131,20 @@ def add_reading(request: Request, title: str = Form(""), article: str = Form("")
     if not title or not article:
         return show_form_again("Please give the reading a title and paste the article text.", 400)
 
-    trace = tracing.start_trace(cfg, kind="extract_key_points")
-    trace["prompt_versions"] = {"extract_key_points": cfg.PROMPT_EXTRACT_KEY_POINTS}
-    key_points, stage = extract_key_points(article, cfg)
-    trace["stages"].append(stage)
-
+    key_points, trace = extract_with_trace(article, cfg)
     if key_points is None:
         # Nothing is saved except the trace, so the failure can be inspected.
-        trace["status"] = "error"
         tracing.save_trace(cfg, trace)
-        return show_form_again(f"Couldn't extract key points: {stage['error']}", 502, trace["run_id"])
+        error = trace["stages"][0]["error"]
+        return show_form_again(f"Couldn't extract key points: {error}", 502, trace["run_id"])
 
-    version = hash_key_points(key_points)
+    version = trace["result"]["key_point_version"]
     created_at = db.now()
     with db.session(db_path(cfg)) as conn:
         reading_id = db.create_reading(conn, title, article, created_at, first_due(created_at, cfg))
         db.save_key_point_version(conn, reading_id, key_points, version, source="extracted")
 
     trace["reading_id"] = reading_id
-    trace["status"] = "ok"
-    trace["result"] = {"key_point_version": version, "key_points": key_points}
     tracing.save_trace(cfg, trace)
     return RedirectResponse(f"/readings/{reading_id}", status_code=303)
 
