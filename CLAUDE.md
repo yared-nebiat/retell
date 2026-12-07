@@ -89,3 +89,13 @@ Within the decisions log, newer entries win over older ones.
 44. **Real API smoke tests:** up to 5 real API calls per milestone, using only `data/recordings/m0_test.m4a` and throwaway articles (e.g. `data/m0_matching_article.txt`). The user tests the microphone.
 45. **GitHub remote:** `origin` = https://github.com/yared-nebiat/retell.git.
 
+
+### 2026-12-07 (Milestone 4: builder choices, open to review)
+46. **Stubs removed** (supersedes decision 33). classify_fillers, verify, and structure_feedback are real stages; `pipeline/stubs.py` is gone. verify still writes a `skipped` record when `VERIFICATION_ENABLED=false`, so every trace lists all stages.
+47. **Any LLM stage failure ends the run with status `error`** (topic, classifier, content, verify, structure). No feedback is shown with a stage silently missing or unverified.
+48. **Filler classifier** (`FILLER_CLASSIFIER_ENABLED`, default off): only the `CLASSIFIER_CANDIDATES` phrases (`like, you know, basically, so`) are sent to the LLM, each with 6 words of context on each side; word-list fillers (um, uh, ...) are never re-judged. No candidates → no LLM call. A candidate without a decision stays a real word (warning in the trace). When unsure, the prompt says "not a filler".
+49. **Fillers are counted per phrase.** Each filler word has `filler_phrase`; the second word of "you know" has `filler_continues=true`, so "you know" counts as one filler but both words are excluded from non-filler word counts and WPM.
+50. **verify actions:** per key point `confirm` or `change` (new verdict, new evidence, reason); per wrong claim `confirm` or `remove`. It cannot add key points or wrong claims. Missing or invalid checks keep the first-pass answer (warning). Every change is logged as `{item, before, after, reason}`; counts are recomputed.
+51. **structure_feedback** sees the transcript and key points (not the article) and comments only on organization: opening, order, ending. An empty note is an error.
+52. **`prompt_versions`** lists only the LLM stages the configuration runs. The trace has a total `duration_sec`; each stage keeps its own `duration_sec`.
+53. **DEMO_MODE** stays unused until Milestone 6 (scheduling).
