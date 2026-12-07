@@ -69,6 +69,21 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 
 Each run ends as `feedback`, `cant_assess`, `mismatch`, or `error`. A failed call in any LLM stage gives `error`. Feedback is only shown after a successful transcript. Every submission is stored as an attempt, whatever its status. Recordings are saved in `data/recordings/`, named by their content hash.
 
+**Failure paths** (each ends with a clear message, and the attempt and trace are still saved):
+
+| Situation | What happens |
+|---|---|
+| Too short (< `MIN_DURATION_SEC`) or nearly silent (< `MIN_WORDS` non-filler words) | `cant_assess`, no LLM calls |
+| About a different article | `mismatch` (topic check), no further LLM calls |
+| Deepgram down, rate-limited, or key rejected | `error` with Deepgram's reason; no retries (decision 41) |
+| Gemini rate-limited or down | retried with backoff (`LLM_MAX_RETRIES`, every retry in the trace), then `error` naming the stage |
+| `SIMULATE_TRANSCRIPTION_FAILURE` / `SIMULATE_LLM_FAILURE` | the same error paths, without calling the API |
+| Instructions inside the article or transcript | every prompt wraps data in `<<<X_START>>>`/`<<<X_END>>>` and says not to follow instructions in it; `<<<`/`>>>` are removed from data, so it can't close its own delimiter |
+| The same recording submitted twice for a reading | HTTP 409 with a link to the earlier attempt; nothing runs and no attempt is stored. Allowed again if the earlier attempt ended in `error` (that's a retry) |
+| The server crashes or can't be reached | the recording page shows a plain message instead of a parse error |
+
+Non-feedback statuses don't change the schedule.
+
 **Scheduling** (`pipeline/schedule_next.py`):
 - **Targets:** key point coverage ≥ `TARGET_COVERAGE_PCT` (80), no wrong claims (nothing that contradicts the article), fillers per minute ≤ the filler target, and pace between `TARGET_MIN_WPM` and `TARGET_MAX_WPM` (110–170).
 - **Coverage %** = (covered + `PARTIAL_CREDIT` × partial) / key points. `PARTIAL_CREDIT` defaults to 0.5.
