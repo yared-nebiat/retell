@@ -45,6 +45,9 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 | `/readings/{id}/record` | Record an explanation in the browser (or upload an audio file). The article is not shown |
 | `/attempts/{id}` | Feedback for one attempt: Content / Delivery / Structure, plus the transcript |
 | `/dev/readings/{id}` | Developer view: key points, warnings, the JSON edit form, key point versions, and runs (traces) |
+| `/traces` | Developer list of all runs (traces), newest first. Filter by tag (`?tag=baseline` also shows `baseline/c04`), status, and kind. Also lists the trace files kept in `evidence/traces/` |
+| `/trace/{run_id}` | Trace viewer: setup (commit, flags, models, prompt versions), then every stage in order, collapsible, with its inputs, exact prompt, raw output, parsed output, warnings, retries, and errors. Verify changes and classifier decisions are shown as tables. Opens traces from the database, `traces/`, or `evidence/traces/` |
+| `/trace/{run_id}.json` | The raw trace JSON |
 | `/health` | Health check (JSON) |
 
 **Key points** are frozen once extracted. Editing them on the developer view saves a new version, identified by a 12-character hash of the key points. Earlier versions are never changed. The developer view warns (without blocking) if there aren't 5–7 points or a quote doesn't appear word for word in the article.
