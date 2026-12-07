@@ -6,7 +6,11 @@ main { max-width: 60rem; padding: 1rem 1.5rem 3rem; }
 label { display: block; margin-bottom: 1rem; }
 input[type=text], textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.4rem; }
 textarea.code { font-family: ui-monospace, monospace; font-size: 0.9rem; }
-button { font: inherit; padding: 0.4rem 1rem; cursor: pointer; }
+/* One button style for <button> and link buttons (<a class="button">) */
+button, a.button { display: inline-block; font: inherit; font-size: 0.95rem; line-height: 1.4; padding: 0.4rem 1rem;
+  border: 1px solid #2f5d8a; border-radius: 4px; background: #2f5d8a; color: #fff; text-decoration: none; cursor: pointer; margin: 0 0.4rem 0.4rem 0; }
+button:hover, a.button:hover { background: #244a6f; }
+button:disabled { background: #b8c4cf; border-color: #b8c4cf; cursor: default; }
 table { border-collapse: collapse; width: 100%; margin-bottom: 1rem; }
 th, td { text-align: left; vertical-align: top; padding: 0.35rem 0.5rem; border-bottom: 1px solid #eee; }
 .article { white-space: pre-wrap; background: #fafafa; padding: 1rem; border: 1px solid #eee; }
@@ -16,7 +20,6 @@ th, td { text-align: left; vertical-align: top; padding: 0.35rem 0.5rem; border-
 .warnings { color: #8a5a00; background: #fff8e5; padding: 0.5rem 0.5rem 0.5rem 2rem; border: 1px solid #f0dca0; }
 .dev-banner { background: #eef; padding: 0.4rem; border: 1px solid #ccf; }
 a.dev { color: #66a; font-size: 0.9rem; }
-a.button { display: inline-block; padding: 0.4rem 1rem; border: 1px solid #888; border-radius: 4px; color: inherit; text-decoration: none; background: #f4f4f4; }
 ul.feedback li { margin-bottom: 0.3rem; white-space: pre-wrap; }
 details { margin: 1rem 0; }
 
@@ -37,3 +40,10 @@ details.stage > summary { cursor: pointer; }
 details.stage details { margin: 0.4rem 0 0.4rem 1rem; }
 .tag-llm { font-size: 0.8rem; background: #eef; border: 1px solid #ccf; padding: 0 0.3rem; border-radius: 3px; }
 .feedback-text { max-height: none; }
+
+/* scheduling and progress */
+.focus { background: #f4f8fc; border: 1px solid #d5e3f0; padding: 0.3rem 1rem; }
+table.side-by-side th:first-child { width: 40%; }
+td.verdict.covered { background: #e3f4e3; }
+td.verdict.partly { background: #fff3cd; }
+td.verdict.missed { background: #fde2e2; }

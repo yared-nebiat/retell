@@ -2,13 +2,14 @@
 
     2 transcribe -> 3 guard_checks (+ guard_topic) -> 5 classify_fillers
     -> 4 delivery_metrics -> 6 content_check -> 7 verify -> 8 structure_feedback
-    -> 9 compose_feedback
+    -> 9 compose_feedback -> 10 schedule_next
 
 classify_fillers runs before delivery_metrics (decision 42): it only labels
 filler words, and delivery_metrics is the single place they are counted.
 
-(Stage 1, extract_key_points, runs earlier, when the article is added.
-Stage 10, schedule_next, comes in Milestone 6.)
+(Stage 1, extract_key_points, runs earlier, when the article is added.)
+Stage 10 runs only for feedback runs; other statuses get no schedule, so the
+reading stays due (decision 4).
 
 Each run ends with one of these statuses:
     feedback     all stages ran; feedback is ready
@@ -34,14 +35,21 @@ from pipeline.compose_feedback import compose_feedback
 from pipeline.content_check import content_check
 from pipeline.delivery_metrics import delivery_metrics
 from pipeline.guard_checks import check_length, check_topic
+from pipeline.schedule_next import filler_target, now_iso, schedule_next
 from pipeline.structure_feedback import structure_feedback
 from pipeline.transcribe import transcribe
 from pipeline.verify import verify
 
 
 def run_pipeline(cfg, *, article_text, key_points, key_point_version, audio_bytes,
-                 audio_content_type, reading_id=None, attempt_number=None, tag=None, audio=None):
-    """Run stages 2-9 for one recording. Returns the result dict (the CLI's result.json)."""
+                 audio_content_type, reading_id=None, attempt_number=None, tag=None, audio=None,
+                 previous_attempts=None, now=None):
+    """Run stages 2-10 for one recording. Returns the result dict (the CLI's result.json).
+
+    previous_attempts: this reading's earlier attempts, oldest first, for scheduling
+    (see pipeline/schedule_next.py). None or [] means this is the first attempt.
+    now: ISO time of the attempt (default: the current time).
+    """
     trace = tracing.start_trace(cfg, kind="attempt", reading_id=reading_id, tag=tag)
     trace["attempt_number"] = attempt_number
     trace["key_point_version"] = key_point_version
@@ -50,7 +58,8 @@ def run_pipeline(cfg, *, article_text, key_points, key_point_version, audio_byte
     trace["transcription_cache_used"] = False
     trace["started"] = time.monotonic()
     try:
-        return _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type)
+        return _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type,
+                           previous_attempts or [], now or now_iso())
     except Exception as err:  # a bug, not an API failure: still record it and tell the user
         trace["error"] = traceback.format_exc()
         return finish(cfg, trace, "error", f"Something went wrong while processing the recording ({err}).")
@@ -68,7 +77,8 @@ def prompt_versions(cfg):
     return versions
 
 
-def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type):
+def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type,
+                previous_attempts, now):
     stages = trace["stages"]
 
     transcript, stage = transcribe(audio_bytes, audio_content_type, cfg)
@@ -120,15 +130,20 @@ def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content
         return finish(cfg, trace, "error", f"The structure feedback failed: {stage['error']}",
                       transcript=transcript, delivery=delivery)
 
-    feedback, stage = compose_feedback(content, delivery, structure_note, cfg)
+    fillers_target = filler_target(cfg, previous_attempts)
+    feedback, stage = compose_feedback(content, delivery, structure_note, cfg, fillers_target)
+    stages.append(stage)
+
+    schedule, stage = schedule_next(previous_attempts, content, delivery, fillers_target, now, cfg)
     stages.append(stage)
 
     return finish(cfg, trace, "feedback", "Your feedback is ready.", transcript=transcript,
-                  content=content, delivery=delivery, structure_note=structure_note, feedback=feedback)
+                  content=content, delivery=delivery, structure_note=structure_note, feedback=feedback,
+                  schedule=schedule)
 
 
 def finish(cfg, trace, status, message, transcript=None, content=None, delivery=None,
-           structure_note=None, feedback=None):
+           structure_note=None, feedback=None, schedule=None):
     """Build the result, store it in the trace, save the trace, and return the result."""
     result = {
         "run_id": trace["run_id"],
@@ -145,6 +160,7 @@ def finish(cfg, trace, status, message, transcript=None, content=None, delivery=
         "structure_note": structure_note,
         "feedback": feedback,
         "feedback_text": feedback["text"] if feedback else None,
+        "schedule": schedule,  # None unless status is feedback
         "config": trace["config"],
         "models": trace["models"],
         "prompt_versions": trace["prompt_versions"],

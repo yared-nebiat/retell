@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}Progress: {{ reading.title }} · Retell{% endblock %}
+{% block content %}
+<h1>Progress: {{ reading.title }}</h1>
+<p><a href="/readings/{{ reading.id }}">← Back to the reading</a></p>
+
+{% if not comparison %}
+<p>You need at least two attempts with feedback to compare them.</p>
+{% else %}
+<form method="get" class="filters">
+  <label>Compare
+    <select name="a">{% for x in attempts %}<option value="{{ x.attempt_number }}" {% if x.attempt_number == first.attempt_number %}selected{% endif %}>{{ x|attempt_label }}</option>{% endfor %}</select>
+  </label>
+  <label>with
+    <select name="b">{% for x in attempts %}<option value="{{ x.attempt_number }}" {% if x.attempt_number == second.attempt_number %}selected{% endif %}>{{ x|attempt_label }}</option>{% endfor %}</select>
+  </label>
+  <button type="submit">Compare</button>
+</form>
+
+<table class="side-by-side">
+  <tr><th></th><th><a href="/attempts/{{ first.id }}">{{ first|attempt_label }}</a></th><th><a href="/attempts/{{ second.id }}">{{ second|attempt_label }}</a></th></tr>
+  {% for label, va, vb in comparison.summary %}
+  <tr><th>{{ label }}</th><td>{{ va }}</td><td>{{ vb }}</td></tr>
+  {% endfor %}
+</table>
+
+<h2>Key points</h2>
+{% if comparison.key_points_changed %}<p class="warnings">The key points were edited between these two attempts, so some rows may not line up.</p>{% endif %}
+<table class="side-by-side">
+  <tr><th>Key point</th><th>{{ first|attempt_label }}</th><th>{{ second|attempt_label }}</th></tr>
+  {% for text, va, vb in comparison.key_points %}
+  <tr><td>{{ text }}</td><td class="verdict {{ va|lower }}">{{ va }}</td><td class="verdict {{ vb|lower }}">{{ vb }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% endblock %}

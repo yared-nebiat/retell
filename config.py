@@ -63,12 +63,23 @@ class Config:
     MIN_DURATION_SEC: float = 20.0
     MIN_WORDS: int = 30
 
-    # --- Scheduling targets ---
+    # --- Scheduling targets (stage 10) ---
     TARGET_COVERAGE_PCT: float = 80.0
+    # Coverage % = (covered + PARTIAL_CREDIT * partial) / key points * 100
+    PARTIAL_CREDIT: float = 0.5
+    # Filler target: "absolute" = at most TARGET_MAX_FILLERS_PER_MIN;
+    # "improvement" = at most TARGET_FILLER_IMPROVEMENT_PCT % of the first attempt's rate
+    # (the first attempt itself uses the absolute target).
+    FILLER_TARGET_MODE: str = "absolute"
     TARGET_MAX_FILLERS_PER_MIN: float = 4.0
+    TARGET_FILLER_IMPROVEMENT_PCT: float = 75.0
     TARGET_MIN_WPM: float = 110.0
     TARGET_MAX_WPM: float = 170.0
-    DEMO_MODE: bool = False  # true: return gaps are minutes instead of days
+
+    # --- Scheduling ---
+    SCHEDULE_GAPS: tuple = (1, 3, 7)  # days between reviews (minutes in DEMO_MODE)
+    STREAK_TO_COMPLETE: int = 2       # attempts in a row meeting the targets -> reading complete
+    DEMO_MODE: bool = False           # true: return gaps are minutes instead of days
 
     # --- Failure simulation (for testing error handling) ---
     SIMULATE_TRANSCRIPTION_FAILURE: bool = False

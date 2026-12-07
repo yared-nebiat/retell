@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Review · Retell{% endblock %}
+{% block content %}
+<h1>Review</h1>
+{% if demo_mode %}<p class="warnings">Demo mode: review gaps are minutes instead of days.</p>{% endif %}
+
+<h2>Due now</h2>
+{% if due %}
+<table>
+  <tr><th>Reading</th><th>Last attempt</th><th></th></tr>
+  {% for r in due %}
+  <tr>
+    <td><a href="/readings/{{ r.id }}">{{ r.title }}</a></td>
+    <td>{% if last[r.id] %}{{ last[r.id]|attempt_label }}{% else %}Not tried yet{% endif %}</td>
+    <td><a class="button" href="/readings/{{ r.id }}/record">Explain it</a></td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">Nothing is due right now.</p>
+{% endif %}
+
+<h2>Coming up</h2>
+{% if upcoming %}
+<table>
+  <tr><th>Reading</th><th>Next review</th><th>Last attempt</th></tr>
+  {% for r in upcoming %}
+  <tr>
+    <td><a href="/readings/{{ r.id }}">{{ r.title }}</a></td>
+    <td>{{ r|due_label }}</td>
+    <td>{% if last[r.id] %}{{ last[r.id]|attempt_label }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">Nothing scheduled.</p>
+{% endif %}
+
+<h2>Complete</h2>
+{% if complete %}
+<ul>{% for r in complete %}<li><a href="/readings/{{ r.id }}">{{ r.title }}</a></li>{% endfor %}</ul>
+{% else %}
+<p class="muted">No readings complete yet. A reading is complete after two attempts in a row that meet all the targets.</p>
+{% endif %}
+{% endblock %}
