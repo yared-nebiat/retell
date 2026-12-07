@@ -1,0 +1,127 @@
+"""Runs the pipeline stages for one attempt, in a fixed order, and writes the trace.
+
+    2 transcribe -> 3 guard_checks (+ guard_topic) -> 5 classify_fillers
+    -> 4 delivery_metrics -> 6 content_check -> 7 verify -> 8 structure_feedback
+    -> 9 compose_feedback
+
+classify_fillers runs before delivery_metrics (decision 42): it only labels
+filler words, and delivery_metrics is the single place they are counted.
+
+(Stage 1, extract_key_points, runs earlier, when the article is added.
+Stage 10, schedule_next, comes in Milestone 6.)
+
+Each run ends with one of these statuses:
+    feedback     all stages ran; feedback is ready
+    cant_assess  recording too short or nearly empty (guard_checks)
+    mismatch     the explanation is about a different article (guard_topic)
+    error        an API call failed or something unexpected went wrong
+
+Feedback is only produced after a successful transcript. The trace is saved
+for every run, whatever the status.
+"""
+
+import traceback
+
+from pipeline import tracing
+from pipeline.classify_fillers import classify_fillers
+from pipeline.compose_feedback import compose_feedback
+from pipeline.content_check import content_check
+from pipeline.delivery_metrics import delivery_metrics
+from pipeline.guard_checks import check_length, check_topic
+from pipeline.stubs import structure_feedback, verify
+from pipeline.transcribe import transcribe
+
+
+def run_pipeline(cfg, *, article_text, key_points, key_point_version, audio_bytes,
+                 audio_content_type, reading_id=None, attempt_number=None, tag=None, audio=None):
+    """Run stages 2-9 for one recording. Returns the result dict (the CLI's result.json)."""
+    trace = tracing.start_trace(cfg, kind="attempt", reading_id=reading_id, tag=tag)
+    trace["attempt_number"] = attempt_number
+    trace["key_point_version"] = key_point_version
+    trace["audio"] = audio or {"bytes": len(audio_bytes)}
+    trace["prompt_versions"] = {"guard_topic": cfg.PROMPT_GUARD_TOPIC,
+                                "content_check": cfg.PROMPT_CONTENT_CHECK}
+    trace["transcription_cache_used"] = False
+    try:
+        return _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type)
+    except Exception as err:  # a bug, not an API failure: still record it and tell the user
+        trace["error"] = traceback.format_exc()
+        return finish(cfg, trace, "error", f"Something went wrong while processing the recording ({err}).")
+
+
+def _run_stages(cfg, trace, article_text, key_points, audio_bytes, audio_content_type):
+    stages = trace["stages"]
+
+    transcript, stage = transcribe(audio_bytes, audio_content_type, cfg)
+    stages.append(stage)
+    trace["transcription_cache_used"] = stage["cache_used"]
+    if transcript is None:
+        return finish(cfg, trace, "error", f"The recording couldn't be transcribed: {stage['error']}")
+
+    status, reason, stage = check_length(transcript, cfg)
+    stages.append(stage)
+    if status != "ok":
+        return finish(cfg, trace, status, reason, transcript=transcript)
+
+    same_topic, reason, stage = check_topic(transcript["transcript"], article_text, cfg)
+    stages.append(stage)
+    if same_topic is None:
+        return finish(cfg, trace, "error", f"The topic check failed: {stage['error']}", transcript=transcript)
+    if not same_topic:
+        return finish(cfg, trace, "mismatch",
+                      f"This explanation doesn't seem to be about this article. {reason}",
+                      transcript=transcript)
+
+    transcript, stage = classify_fillers(transcript, cfg)
+    stages.append(stage)
+
+    delivery, stage = delivery_metrics(transcript["words"], cfg)
+    stages.append(stage)
+
+    content, stage = content_check(transcript["transcript"], key_points, article_text, cfg)
+    stages.append(stage)
+    if content is None:
+        return finish(cfg, trace, "error", f"The content check failed: {stage['error']}",
+                      transcript=transcript, delivery=delivery)
+
+    content, stage = verify(content, transcript["transcript"], article_text, cfg)
+    stages.append(stage)
+
+    structure_note, stage = structure_feedback(transcript["transcript"], key_points, cfg)
+    stages.append(stage)
+
+    feedback, stage = compose_feedback(content, delivery, structure_note, cfg)
+    stages.append(stage)
+
+    return finish(cfg, trace, "feedback", "Your feedback is ready.", transcript=transcript,
+                  content=content, delivery=delivery, structure_note=structure_note, feedback=feedback)
+
+
+def finish(cfg, trace, status, message, transcript=None, content=None, delivery=None,
+           structure_note=None, feedback=None):
+    """Build the result, store it in the trace, save the trace, and return the result."""
+    result = {
+        "run_id": trace["run_id"],
+        "status": status,
+        "message": message,
+        "reading_id": trace["reading_id"],
+        "attempt_number": trace["attempt_number"],
+        "tag": trace["tag"],
+        "key_point_version": trace["key_point_version"],
+        "transcript": transcript["transcript"] if transcript else None,
+        "key_point_verdicts": content["verdicts"] if content else [],
+        "wrong_claims": content["wrong_claims"] if content else [],
+        "delivery_metrics": delivery,
+        "structure_note": structure_note,
+        "feedback": feedback,
+        "feedback_text": feedback["text"] if feedback else None,
+        "config": trace["config"],
+        "models": trace["models"],
+        "prompt_versions": trace["prompt_versions"],
+        "git_commit": trace["git_commit"],
+        "transcription_cache_used": trace["transcription_cache_used"],
+    }
+    trace["status"] = status
+    trace["result"] = result
+    tracing.save_trace(cfg, trace)
+    return result

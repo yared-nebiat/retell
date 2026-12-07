@@ -2,7 +2,7 @@
 
 A study tool: paste an article, explain it out loud from memory a day later, and get feedback on content (key points covered, missed, or contradicted) and delivery (fillers, pace, pauses, structure). See `BUILD_BRIEF.md` for the full design and `CLAUDE.md` for the decisions log.
 
-Status: Milestone 2 (add a reading). The CLI interface and known limitations will be documented here in Milestone 8.
+Status: Milestone 3 (record and run the pipeline). The CLI interface will be documented here in Milestone 8.
 
 ## Setup
 
@@ -41,13 +41,29 @@ Then open http://127.0.0.1:8000/. On first start the app creates `data/retell.db
 |---|---|
 | `/` | List of readings |
 | `/readings/new` | Paste an article. Gemini extracts 5–7 key points (stage 1), then the reading is saved |
-| `/readings/{id}` | Student view: the article. Key points are hidden |
+| `/readings/{id}` | Student view: the article and past attempts. Key points are hidden |
+| `/readings/{id}/record` | Record an explanation in the browser (or upload an audio file). The article is not shown |
+| `/attempts/{id}` | Feedback for one attempt: Content / Delivery / Structure, plus the transcript |
 | `/dev/readings/{id}` | Developer view: key points, warnings, the JSON edit form, key point versions, and runs (traces) |
 | `/health` | Health check (JSON) |
 
 **Key points** are frozen once extracted. Editing them on the developer view saves a new version, identified by a 12-character hash of the key points. Earlier versions are never changed. The developer view warns (without blocking) if there aren't 5–7 points or a quote doesn't appear word for word in the article.
 
-**Traces:** every key point extraction writes a trace to `traces/<run_id>.json` and the `traces` table, including failed ones. A trace records the config, the git commit, the prompt version, the exact prompt, Gemini's raw output, retries, and errors.
+**Pipeline** (`pipeline/orchestrator.py`), run for each recording, in this order:
+
+1. `transcribe`: Deepgram (`filler_words=true`, word timestamps). Fillers are marked with the `FILLER_WORDS` list.
+2. `guard_checks` (code): too short (`MIN_DURATION_SEC`) or too few non-filler words (`MIN_WORDS`) → `cant_assess`.
+3. `guard_topic` (LLM): clearly about a different article → `mismatch`.
+4. `classify_fillers`: labels filler words (it doesn't count them). With `FILLER_CLASSIFIER_ENABLED=false` (default) the labels come from `FILLER_WORDS`; each filler records its label source in the trace. The LLM classifier comes in Milestone 4.
+5. `delivery_metrics` (code): the single place fillers are counted. WPM, fillers per minute, long pauses (> `PAUSE_THRESHOLD_SEC`), pace by thirds.
+6. `content_check` (LLM): covered / partial / missed per key point with transcript evidence, plus wrong claims.
+7. `verify`: stub until Milestone 4.
+8. `structure_feedback`: stub until Milestone 4.
+9. `compose_feedback` (code template): the feedback text. It only restates the stages above.
+
+Each run ends as `feedback`, `cant_assess`, `mismatch`, or `error`. Feedback is only shown after a successful transcript. Every submission is stored as an attempt, whatever its status. Recordings are saved in `data/recordings/`, named by their content hash.
+
+**Traces:** every pipeline run and every key point extraction writes a trace to `traces/<run_id>.json` and the `traces` table, including failed ones. A trace records the config, the git commit, the prompt version, the exact prompt, Gemini's raw output, retries, and errors.
 
 ## Tests
 
@@ -60,3 +76,15 @@ Tests use synthetic data and a temporary database, and never call Deepgram or Ge
 ## Scripts
 
 - `python scripts/transcribe_test.py <audio>`: Milestone 0 feasibility check. Sends one file to Deepgram with filler words off and on and prints both results (uses Deepgram credit).
+- `evidence/m3_smoke_test.py`: the Milestone 3 real-API smoke test (scratch database; 4 real calls). Run with `PYTHONPATH=.` from the project root.
+- `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs key point extraction with several prompt versions (default v1 and v2) on the same article and prints them side by side. One real Gemini call per version; each writes a trace tagged `compare/extract`.
+
+## Known limitations / later
+
+- **Deepgram undercounts um/uh.** In the Milestone 0 test it caught 2 of 5 clearly spoken fillers, so filler counts are probably too low. Known baseline weakness; possible post-baseline experiment.
+- **Key point extraction doesn't see the article title** (later: prompt v3). Stage 1 is given only the article body, but the title often states the headline fact. In the M2 test article, v1 and v2 both missed the headline counts. A v3 prompt with a `{{TITLE}}` placeholder would need the title passed to stage 1, and a way for the CLI's `--article` file to supply one (e.g. its first line). Not built.
+- **Gemini free tier:** rate limits can slow or fail runs (calls are retried with backoff and every retry is in the trace; `LLM_CALL_DELAY_SEC` adds a pause between calls). Google's free-tier terms allow it to use submitted content, which here means articles and transcripts of students' explanations.
+- **Latency:** feedback takes about 20 s to 1 minute, because the LLM stages run one after another and Gemini's response time varies a lot (M3: topic check 3.8–22.9 s, content check 17.7–29.0 s; see `evidence/m3_smoke_test.md`). The upload waits for the whole pipeline. Milestone 4 adds three more LLM stages. Not optimized yet.
+- **LLM output varies between runs** even at temperature 0. LLM results are not cached on purpose (decision 6).
+
+(The full list is completed in Milestone 8.)

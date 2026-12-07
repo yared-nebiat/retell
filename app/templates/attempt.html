@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Attempt {{ attempt.attempt_number }}: {{ reading.title }} · Retell{% endblock %}
+{% block content %}
+<h1>{{ reading.title }}: attempt {{ attempt.attempt_number }}</h1>
+<p class="muted">{{ attempt.created_at }} (UTC) · <a href="/readings/{{ reading.id }}">back to the reading</a></p>
+
+{% if result.status == "feedback" %}
+  <h2>Content</h2>
+  <ul class="feedback">{% for line in result.feedback.content %}<li>{{ line }}</li>{% endfor %}</ul>
+
+  <h2>Delivery</h2>
+  <ul class="feedback">{% for line in result.feedback.delivery %}<li>{{ line }}</li>{% endfor %}</ul>
+
+  <h2>Structure</h2>
+  <ul class="feedback">{% for line in result.feedback.structure %}<li>{{ line }}</li>{% endfor %}</ul>
+{% elif result.status == "error" %}
+  <p class="error">{{ result.message }}</p>
+  <p>No feedback was given for this attempt. You can <a href="/readings/{{ reading.id }}/record">try again</a>.</p>
+{% else %}
+  <p class="warnings">{{ result.message }}</p>
+  <p>This attempt couldn't be assessed. <a href="/readings/{{ reading.id }}/record">Try again</a>.</p>
+{% endif %}
+
+{% if result.transcript is not none %}
+<details>
+  <summary>What we heard (transcript)</summary>
+  <div class="article">{{ result.transcript }}</div>
+</details>
+{% endif %}
+
+<p class="muted">Run <code>{{ result.run_id }}</code> · status <code>{{ result.status }}</code> · key points <code>{{ result.key_point_version }}</code> · trace in <code>traces/{{ result.run_id }}.json</code></p>
+{% endblock %}
