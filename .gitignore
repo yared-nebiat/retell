@@ -13,3 +13,6 @@ __pycache__/
 .pytest_cache/
 .venv/
 venv/
+
+# local preview config for the Claude desktop app
+.claude/launch.json
