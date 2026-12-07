@@ -53,6 +53,9 @@ class Config:
 
     # --- Delivery metrics ---
     FILLER_WORDS: tuple = ("um", "uh", "erm", "mhm", "hmm")
+    # Words/phrases that can be fillers or real words; judged in context by the
+    # classifier (stage 5) only when FILLER_CLASSIFIER_ENABLED is true.
+    CLASSIFIER_CANDIDATES: tuple = ("like", "you know", "basically", "so")
     WPM_INCLUDES_FILLERS: bool = False
     PAUSE_THRESHOLD_SEC: float = 2.0
 
