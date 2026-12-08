@@ -109,7 +109,7 @@ The command prints one line, e.g. `20261207-101500-a1b2c3  feedback  (cached tra
 **Transcription cache.** Deepgram's raw response is cached in `data/transcript_cache/`:
 - The cache key is a hash of the audio bytes plus the Deepgram settings (`DEEPGRAM_MODEL`, `DEEPGRAM_FILLER_WORDS`).
 - Re-running the same file reuses the cached transcript, so it costs no Deepgram credit, and every later stage sees exactly the same transcript.
-- `result.json` and the trace say whether the cache was used (`transcription_cache_used`; the transcribe stage has `cache_used` and `cache_key`).
+- `result.json` and the trace say whether the cache was used (`transcription_cache_used`; the transcribe stage has `cache_used` and `cache_key`). The transcribe stage also records `deepgram_model`: the model name and version Deepgram reports (e.g. `general-nova-3`, `2026-11-13.34821`). For a cached transcript it is the model that originally made it.
 - Changing a Deepgram setting or passing `--retranscribe` calls Deepgram again.
 - Failed transcriptions are never cached.
 - LLM results are never cached (decision 6), so repeat runs measure the LLM's run-to-run variance.
@@ -324,6 +324,7 @@ python -m pytest
 Scripts:
 - `python scripts/export_evidence.py --run <run_id> [--run ...] --out evidence/<name>.md [--title "..."]`: writes an evidence file generated only from traces (no API calls) and copies the traces into `evidence/traces/`. The final "## Notes (human)" section is the only hand-written part, and it's kept when the file is regenerated.
 - `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs extraction with several prompt versions on the same article and shows them side by side. Makes real Gemini calls.
+- `python scripts/compare_m8.py <result1.json> <result2.json> [...] [--out evidence/<name>.md]`: compares several `retell.run` results for the same audio (transcripts, verdicts, fillers, pauses, targets, LLM wording). No API calls; `--out` keeps the Notes section like the exporter.
 - `python scripts/transcribe_test.py <audio>`: the Milestone 0 Deepgram check (makes real calls).
 - `evidence/m3_smoke_test.py`, `evidence/m4_smoke_test.py`: milestone smoke tests with real APIs. Run with `PYTHONPATH=.` from the root. They call the evidence exporter at the end.
 
