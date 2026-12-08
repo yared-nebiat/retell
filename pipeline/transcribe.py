@@ -135,6 +135,22 @@ def write_cache(key, response, audio_bytes, cfg):
 
 # --- the stage ---
 
+def model_from_response(response):
+    """The model Deepgram reports in its response metadata (trace only), or None.
+
+    Deepgram lists the models used as ids in metadata.models, described in
+    metadata.model_info: {id: {"name", "version", "arch"}}.
+    """
+    metadata = response.get("metadata") if isinstance(response, dict) else None
+    info = (metadata or {}).get("model_info")
+    if not isinstance(info, dict) or not info:
+        return None
+    ids = [i for i in (metadata.get("models") or []) if i in info] or list(info)
+    models = [{"id": i, "name": info[i].get("name"), "version": info[i].get("version"),
+               "arch": info[i].get("arch")} for i in ids if isinstance(info[i], dict)]
+    return models[0] if len(models) == 1 else (models or None)
+
+
 def transcribe(audio_bytes, content_type, cfg, retranscribe=False):
     """Run stage 2. Returns (transcript, stage_record); transcript is None on failure.
 
@@ -149,6 +165,7 @@ def transcribe(audio_bytes, content_type, cfg, retranscribe=False):
         "request_params": deepgram_params(cfg),
         "cache_key": key,
         "cache_used": False,
+        "deepgram_model": None,
         "raw_output": None,
         "parsed_output": None,
         "error": None,
@@ -171,6 +188,8 @@ def transcribe(audio_bytes, content_type, cfg, retranscribe=False):
 
     transcript = None
     if stage["raw_output"] is not None:
+        # From the response itself, so a cached transcript reports the model that made it.
+        stage["deepgram_model"] = model_from_response(stage["raw_output"])
         try:
             transcript = parse_deepgram_response(stage["raw_output"], cfg.FILLER_WORDS)
             stage["parsed_output"] = transcript
