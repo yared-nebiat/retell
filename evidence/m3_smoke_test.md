@@ -373,7 +373,14 @@ Okay. So the main idea is that students prepare for exams by rereading their not
 | Pause after "productive" | 3.03 s | 2.93 s | ~3 s |
 | Pause after "recognize it" | 3.20 s | 3.28 s | ~4 s |
 
-So Deepgram's output is not deterministic run to run, which affects filler counts and pause lengths. The transcription cache (Milestone 8) makes re-runs of the same audio consistent. The filler undercount remains a known baseline weakness (decision 11).
+~~So Deepgram's output is not deterministic run to run, which affects filler counts and pause lengths.~~ **Corrected 2026-12-08:** "not deterministic run to run" was too strong. What the evidence shows:
+
+- **The requests were identical, so the parameters are not the reason for 2 vs 3.** `scripts/transcribe_test.py` (M0) and `pipeline/transcribe.py` both POST the raw bytes to `https://api.deepgram.com/v1/listen` with exactly `model=nova-3`, `filler_words=true`, `punctuate=true`, and `Content-Type: audio/mp4` (M0 gets it from `mimetypes`, the pipeline from the file extension; both give `audio/mp4`). Same file (1,189,425 bytes; sha256 `b960fa2f3750bbca…` today). M0's extra `filler_words=false` call is a separate request. Its counting doesn't explain it either: M0 counts `um`/`uh` in the `word` field, and the missing "um" (23.09 s) isn't in its word list at all.
+- **Repeat calls in December were identical.** In M8, runs `20261207-034132-5b1faf` and `20261207-034411-d5a650` (`--retranscribe`) were two separate Deepgram calls (different request ids). They returned the same 94 words with the same start and end times; only 6 confidence values differed, by at most 0.013. Both report model `general-nova-3` version `2026-11-13.34821`, as do the M3 smoke traces of Dec 6–7.
+- **M0 (Nov 25) vs. December:** 93 vs. 94 words. The only word difference is the extra "um" at 23.09 s. 78 of the 93 shared words have start times moved by up to 0.13 s, which is where the pause lengths changed (3.03 → 2.93 s, 3.20 → 3.28 s).
+- **The cause is unknown.** M0 didn't save Deepgram's metadata, so its model version can't be checked. The most likely explanation is a change on Deepgram's side between Nov 25 and Dec 6, not randomness per call; that's an inference, not something shown.
+
+The transcription cache (Milestone 8) makes re-runs of the same audio use one transcript either way. The filler undercount remains a known baseline weakness (decision 11).
 
 (b) **The content check was strict on a near-complete explanation.** The recording covers nearly the whole article, but the result was 1 covered / 4 partial / 1 missed. Likely cause: the extracted key points bundle two claims each (e.g. kp6: self-testing spread over days *and* why it works), so getting one half earns "partial"; and kp2 and kp5 overlap (both about recognition vs. recall), so "whether you know the material or just recognize it" counted for kp5 while kp2 was marked missed. Not changed; left for the evaluator to measure.
 

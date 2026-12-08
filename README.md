@@ -324,6 +324,7 @@ python -m pytest
 Scripts:
 - `python scripts/export_evidence.py --run <run_id> [--run ...] --out evidence/<name>.md [--title "..."]`: writes an evidence file generated only from traces (no API calls) and copies the traces into `evidence/traces/`. The final "## Notes (human)" section is the only hand-written part, and it's kept when the file is regenerated.
 - `python scripts/compare_extract.py --reading-id <id>` or `--article <file.txt>`: runs extraction with several prompt versions on the same article and shows them side by side. Makes real Gemini calls.
+- `python scripts/compare_m8.py <result1.json> <result2.json> [...] [--out evidence/<name>.md]`: compares several `retell.run` results for the same audio (transcripts, verdicts, fillers, pauses, targets, LLM wording). No API calls; `--out` keeps the Notes section like the exporter.
 - `python scripts/transcribe_test.py <audio>`: the Milestone 0 Deepgram check (makes real calls).
 - `evidence/m3_smoke_test.py`, `evidence/m4_smoke_test.py`: milestone smoke tests with real APIs. Run with `PYTHONPATH=.` from the root. They call the evidence exporter at the end.
 
